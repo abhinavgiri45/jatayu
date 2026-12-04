@@ -9,7 +9,7 @@
 ## 1. M2 Audit Summary (Pre-M3 Check)
 
 - **M2 Repository & APIs:** Verified `apps/web`, `services/api` (`/api/health`, `/api/v1/search`, `/api/v1/reverse-geocode`, `/api/v1/routes`), `packages/api-contracts`, `packages/shared`, and `docs/MILESTONE_2_REPORT.md` were intact.
-- **Public API Observation:** As recorded in `docs/MILESTONE_2_REPORT.md`, public Cloudflare deployment was not updated for M2 (`https://jatayu-api.abhinavgiri370.workers.dev` currently responds as `v0.1.0` without `/api/v1/search`). Therefore, live M3 search/routing end-to-end verification was executed against local `@jatayu/api` (`wrangler dev --port 8787`) via `--api-url=http://127.0.0.1:8787`. No M1 or M2 code was altered.
+- **Public API & Website Update:** Initially `https://jatayu-api.abhinavgiri370.workers.dev` remained at M1 `v0.1.0` without `/api/v1/search`, so M3 screenshots were captured against local `@jatayu/api` (`http://127.0.0.1:8787`). Upon explicit user approval to update the website and public backend, `@jatayu/api` (`https://jatayu-api.abhinavgiri370.workers.dev`, Version ID `aaf21821-9921-496a-b983-2de51cced885`) and `@jatayu/web` (`https://jatayu-5dm.pages.dev/`) were both deployed to Cloudflare and verified end-to-end with `jatayu-pc.exe` and headless browser QA. Target `https://jatayu.pages.dev/` remains globally occupied on Cloudflare (`503 Server Unavailable`).
 
 ---
 
@@ -93,5 +93,5 @@ Also verified `--software-render` CLI launch (`HasExited=False` cleanly after 4s
 | Legacy Intel HD Graphics compatibility (`Direct3D11` + `--software-render`) | `COMPLETE` | Verified running natively on `Intel(R) HD Graphics` + `--software-render` path |
 | Automated C++ tests (`TestJatayuPc`) & M1/M2 regression suite | `COMPLETE` | 8/8 Qt Test cases + 37/37 JS/TS tests passing |
 | Live Windows hardware GNSS / physical NavIC fix | `UNVERIFIED` | Target i5-2400 desktop has no GNSS receiver/enabled Windows location sensor; OS does not expose NavIC constellations |
-| Public Cloudflare Worker M2 API redeploy | `BLOCKED` | Public worker remains on M1 `v0.1.0` (deferred per milestone deployment policy; local `services/api` used cleanly) |
+| Public Cloudflare Worker API & Pages website update | `COMPLETE` | Deployed `jatayu-api` (`aaf21821-9921-496a-b983-2de51cced885`) + `https://jatayu-5dm.pages.dev/`; verified search, routing & `jatayu-pc.exe` against live Worker. `https://jatayu.pages.dev/` remains `503` globally. |
 | Voice TTS turn guidance & physical NavIC receiver driver | `UNVERIFIED` | Intentionally deferred beyond M3 scope (visual guidance active) |
