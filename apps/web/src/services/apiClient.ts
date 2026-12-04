@@ -1,5 +1,5 @@
 export const DEFAULT_API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL?.trim() || 'https://jatayu-api.workers.dev';
+  import.meta.env.VITE_API_BASE_URL?.trim() || 'https://jatayu-api.abhinavgiri370.workers.dev';
 
 export const GITHUB_REPO_URL = 'https://github.com/abhinavgiri45/jatayu';
 

@@ -16,7 +16,7 @@
     "build:web": "npm --workspace=@jatayu/web run build",
     "build:api": "npm --workspace=@jatayu/api run typecheck",
     "build": "npm run build:shared && npm run build:web && node -e \"const fs=require('fs');fs.rmSync('dist',{recursive:true,force:true});fs.cpSync('apps/web/dist','dist',{recursive:true});\"",
-    "typecheck": "npm --workspace=@jatayu/shared run typecheck && npm --workspace=@jatayu/api run typecheck && npm --workspace=@jatayu/web run typecheck",
+    "typecheck": "npm run build:shared && npm --workspace=@jatayu/shared run typecheck && npm --workspace=@jatayu/api run typecheck && npm --workspace=@jatayu/web run typecheck",
     "test": "npm --workspace=@jatayu/shared run test && npm --workspace=@jatayu/api run test && npm --workspace=@jatayu/web run test"
   },
   "devDependencies": {

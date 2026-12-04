@@ -9,14 +9,14 @@
   },
   "vars": {
     "ENVIRONMENT": "production",
-    "ALLOWED_ORIGINS": "https://jatayu.pages.dev"
+    "ALLOWED_ORIGINS": "https://jatayu-5dm.pages.dev,https://jatayu.pages.dev"
   },
   "env": {
     "preview": {
       "name": "jatayu-api-preview",
       "vars": {
         "ENVIRONMENT": "preview",
-        "ALLOWED_ORIGINS": "https://jatayu.pages.dev"
+        "ALLOWED_ORIGINS": "https://jatayu-5dm.pages.dev,https://jatayu.pages.dev"
       }
     },
     "dev": {

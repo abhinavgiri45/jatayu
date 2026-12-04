@@ -58,6 +58,13 @@ JATAYU/
 
 ---
 
+## Live Deployments (Milestone 1)
+
+- **Website (Cloudflare Pages):** https://jatayu-5dm.pages.dev
+- **API (Cloudflare Workers):** https://jatayu-api.abhinavgiri370.workers.dev/api/health
+
+---
+
 ## Quick Start (Local Development)
 
 Prerequisites: Node.js LTS, npm, Git, and Wrangler CLI.

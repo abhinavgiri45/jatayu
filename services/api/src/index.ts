@@ -29,7 +29,7 @@ function parseAllowedOrigins(raw?: string): string[] {
 }
 
 function isPagesPreviewOrigin(origin: string): boolean {
-  return /^https:\/\/[a-z0-9-]+\.jatayu\.pages\.dev$/i.test(origin);
+  return /^https:\/\/[a-z0-9-]+\.(jatayu|jatayu-5dm)\.pages\.dev$/i.test(origin);
 }
 
 export function createApp() {
