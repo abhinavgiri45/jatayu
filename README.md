@@ -12,7 +12,7 @@ JATAYU is an open-source, India-first multi-platform navigation ecosystem with a
 ## Ecosystem Editions
 
 1. **JATAYU Web (`apps/web`) — Milestone 2 Complete (Local Verification)** — Map-first TypeScript + React + Vite + Leaflet web navigation app opening directly into India with Survey-of-India-aligned composite boundaries (`india-boundary.geojson`, CC-0), debounced place search (`AbortController`), origin autocomplete & swap, driving/walking multi-route directions with turn steps, live location validation (stale/timeout/denied handling without ever labelling browser geolocation as NavIC), real route-progress Navigation Mode, and lazy-loaded diagnostics.
-2. **JATAYU PC (`apps/pc`)** — Reserved for Milestone 3: native C++ / Qt 6 / CMake desktop application opening directly into a full-window map interface.
+2. **JATAYU PC (`apps/pc`) — Milestone 3 Complete (Native Windows C++ / Qt 6 / QML)** — Genuine native C++17 / Qt 6 / Qt Quick / QML desktop application (`CMake` + `Ninja`) opening directly into a full-window interactive India map (`QtLocation` + OpenStreetMap + Survey-of-India-aligned composite boundary overlay), live search & reverse geocoding, driving/walking multi-route directions, turn-by-turn HUD, native Windows `QGeoPositionInfoSource` integration without claiming Windows location is NavIC-verified, `QSettings` window/map persistence, keyboard shortcuts, and legacy GPU fallback (`--software-render`).
 3. **JATAYU Mobile (`apps/android`)** — Reserved for Milestone 4: native Java / Gradle / MapLibre Native Android application launching directly into the map screen.
 
 ---
@@ -23,7 +23,7 @@ JATAYU is an open-source, India-first multi-platform navigation ecosystem with a
 JATAYU/
 ├── apps/
 │   ├── web/                # Map-first React + Vite + Leaflet web app (M1/M2)
-│   ├── pc/                 # Reserved for Qt 6 + C++ + CMake desktop app (M3)
+│   ├── pc/                 # Native C++17 + Qt 6 + QML + CMake desktop app (M3)
 │   └── android/            # Reserved for Java + MapLibre Android app (M4)
 ├── services/
 │   └── api/                # Cloudflare Workers + Hono TypeScript API
@@ -79,6 +79,7 @@ npm run dev:web
 - [Backend API Specification](docs/architecture/API.md)
 - [Official NavIC Integration Policy](docs/NAVIC_INTEGRATION_POLICY.md) & [Hardware Requirements](docs/HARDWARE_REQUIREMENTS.md)
 - [Milestone 2 Report](docs/MILESTONE_2_REPORT.md)
+- [Milestone 3 Report](docs/MILESTONE_3_REPORT.md)
 
 ---
 

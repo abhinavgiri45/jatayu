@@ -6,6 +6,8 @@ node_modules/
 # Build outputs
 dist/
 apps/web/dist/
+apps/pc/build/
+apps/pc/build-*/
 packages/shared/dist/
 services/api/.wrangler/
 .wrangler/
