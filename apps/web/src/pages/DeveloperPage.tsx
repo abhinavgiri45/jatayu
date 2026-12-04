@@ -5,7 +5,8 @@ const ENDPOINTS = [
   { path: '/api/health', label: 'Health Check' },
   { path: '/api/v1/status', label: 'Platform Status' },
   { path: '/api/v1/position', label: 'Position (Placeholder)' },
-  { path: '/api/v1/satellites', label: 'Satellites (Placeholder)' }
+  { path: '/api/v1/satellites', label: 'Satellites (Placeholder)' },
+  { path: '/api/v1/receiver-policy', label: 'NavIC Policy Metadata' }
 ] as const;
 
 export function DeveloperPage() {

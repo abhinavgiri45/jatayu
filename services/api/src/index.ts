@@ -1,6 +1,11 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { validateCoordinates, type ApiHealthResponse, type SatelliteSystem } from '@jatayu/shared';
+import {
+  OFFICIAL_NAVIC_CIVIL_SIGNALS,
+  validateCoordinates,
+  type ApiHealthResponse,
+  type SatelliteSystem
+} from '@jatayu/shared';
 
 export interface Env {
   ENVIRONMENT?: string;
@@ -156,6 +161,26 @@ export function createApp() {
     );
   });
 
+  app.get('/api/v1/receiver-policy', (c) => {
+    return c.json(
+      {
+        policy: 'JATAYU Official NavIC Integration Policy',
+        officialIsroReference: 'https://www.isro.gov.in/ISRO_EN/SatelliteNavigationServices.html',
+        navicProvidesHttpRestApi: false,
+        realReceiverVerified: false,
+        positioningDecoupledFromMapping: true,
+        prioritizesIndianNavicWithoutGpsDependency: true,
+        supportedInterfaces: {
+          nmea0183TalkerIds: ['GI', 'GN'],
+          rinexFormats: ['3.04', '4.00'],
+          rinexConstellationCode: 'I'
+        },
+        civilSignals: OFFICIAL_NAVIC_CIVIL_SIGNALS
+      },
+      200
+    );
+  });
+
   app.post('/api/v1/validate-coordinates', async (c) => {
     let body: unknown;
     try {
@@ -209,6 +234,7 @@ export function createApp() {
             'GET /api/v1/status',
             'GET /api/v1/position',
             'GET /api/v1/satellites',
+            'GET /api/v1/receiver-policy',
             'POST /api/v1/validate-coordinates'
           ]
         }

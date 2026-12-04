@@ -47,6 +47,17 @@ describe('@jatayu/api routes', () => {
     assert.match(data.notice, /not yet implemented/i);
   });
 
+  it('GET /api/v1/receiver-policy documents ISRO references and non-HTTP nature of NavIC', async () => {
+    const res = await app.request('http://localhost/api/v1/receiver-policy');
+    assert.equal(res.status, 200);
+    const data = (await res.json()) as Record<string, any>;
+    assert.equal(data.navicProvidesHttpRestApi, false);
+    assert.equal(data.realReceiverVerified, false);
+    assert.equal(data.positioningDecoupledFromMapping, true);
+    assert.equal(data.supportedInterfaces.rinexConstellationCode, 'I');
+    assert.equal(data.civilSignals.length, 3);
+  });
+
   it('GET /api/v1/position validates invalid system filter with 400', async () => {
     const res = await app.request('http://localhost/api/v1/position?system=INVALID_SYS');
     assert.equal(res.status, 400);

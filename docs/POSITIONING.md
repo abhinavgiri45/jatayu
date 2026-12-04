@@ -16,7 +16,11 @@ JATAYU distinguishes three independent engineering domains:
 
 ## 3. Milestone 2 Receiver Integration Requirements
 
-To transition from the M1 `SimulatedNavicProvider` to a real `NmeaNavicProvider`:
-1. Compatible civilian NavIC receiver hardware (supporting L5 1176.45 MHz, S-band 2492.028 MHz, or L1 1575.42 MHz SPS).
-2. Standard NMEA-0183 parser handling Indian talker IDs (`$GIGGA`, `$GIRMC`, `$GIGSA`, `$GIGSV`, `$GNGGA`) with strict checksum verification.
+See the dedicated specifications:
+- [NAVIC_INTEGRATION_POLICY.md](./NAVIC_INTEGRATION_POLICY.md) — Official ISRO SIS ICD specifications (L5 `1176.45 MHz` `BPSK(1)`, S-band `2492.028 MHz` `BPSK(1)`, L1 `1575.42 MHz` `SBOC(6,1,1/11)`), NMEA 0183 (`GI`/`GN`), RINEX 3.04/4.00 (`I`), and modular `NavicReceiverAdapter` abstraction.
+- [HARDWARE_REQUIREMENTS.md](./HARDWARE_REQUIREMENTS.md) — Separate physical receiver, antenna, and verification checklist (no hardware purchased during initial development).
+
+Key principles:
+1. NavIC broadcasts RF Signals-in-Space rather than an HTTP REST API.
+2. Standard NMEA-0183 parser handles Indian talker IDs (`$GIGGA`, `$GIRMC`, `$GIGSA`, `$GIGSV`, `$GNGGA`) with strict checksum verification.
 3. No restricted/encrypted signal handling. Only publicly documented civilian SPS interfaces are permitted.

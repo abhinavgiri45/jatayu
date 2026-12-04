@@ -10,7 +10,19 @@ export function DocsPage() {
       file: 'docs/POSITIONING.md',
       title: 'Positioning & NavIC Integration Specification',
       summary:
-        'Documents Coordinate, AccuracyEstimate, GnssReceiverInput, NavicReceiverInput, and civil L5/S/L1 signal requirements for Milestone 2 hardware.'
+        'Documents Coordinate, AccuracyEstimate, GnssReceiverInput, NavicReceiverInput, and civil L5/S/L1 signal requirements.'
+    },
+    {
+      file: 'docs/NAVIC_INTEGRATION_POLICY.md',
+      title: 'Official NavIC Integration Policy',
+      summary:
+        'Details ISRO L5/S/L1 SIS ICDs (BPSK(1), SBOC(6,1,1/11)), NMEA 0183 GI/GN, RINEX 3.04/4.00 (I), and modular NavicReceiverAdapter design.'
+    },
+    {
+      file: 'docs/HARDWARE_REQUIREMENTS.md',
+      title: 'Receiver Hardware Requirements',
+      summary:
+        'Separate specification of compatible L5+S / L1+L5 receivers, antennas, and serial/RINEX verification rules without purchasing hardware in M1.'
     },
     {
       file: 'docs/ROADMAP.md',
