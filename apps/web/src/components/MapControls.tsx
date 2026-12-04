@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { MAP_STYLE_LAYERS, type MapStyleConfig } from '../config/mapStyles';
 
 interface MapControlsProps {
@@ -13,7 +13,7 @@ interface MapControlsProps {
   locating: boolean;
 }
 
-export function MapControls({
+export const MapControls = memo(function MapControls({
   activeStyle,
   onSelectStyle,
   showIndiaBoundary,
@@ -124,4 +124,4 @@ export function MapControls({
       </div>
     </div>
   );
-}
+});

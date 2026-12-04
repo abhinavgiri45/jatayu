@@ -1,7 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/index.ts';
-import { UpstreamProviderError, type GeocodingProvider, type RoutingProvider } from '../src/providers.ts';
+import {
+  NominatimGeocodingProvider,
+  OsrmRoutingProvider,
+  UpstreamProviderError,
+  type GeocodingProvider,
+  type RoutingProvider
+} from '../src/providers.ts';
 
 const mockGeocoder: GeocodingProvider = {
   name: 'Test-Geocoder',
@@ -205,5 +211,85 @@ describe('@jatayu/api routes', () => {
     assert.equal(res.status, 404);
     const data = (await res.json()) as Record<string, any>;
     assert.equal(data.error.code, 'NOT_FOUND');
+  });
+
+  it('enforces per-isolate rate limiting with HTTP 429', async () => {
+    const tightApp = createApp({
+      geocodingProvider: mockGeocoder,
+      routingProvider: mockRouter,
+      rateLimitPerMinute: 2
+    });
+    assert.equal((await tightApp.request('http://localhost/api/v1/status')).status, 200);
+    assert.equal((await tightApp.request('http://localhost/api/v1/status')).status, 200);
+    const limited = await tightApp.request('http://localhost/api/v1/status');
+    assert.equal(limited.status, 429);
+    const body = (await limited.json()) as Record<string, any>;
+    assert.equal(body.error.code, 'RATE_LIMIT_EXCEEDED');
+  });
+
+  it('handles no-route-available from routing provider without fabricating geometry', async () => {
+    const emptyRouteApp = createApp({
+      geocodingProvider: mockGeocoder,
+      routingProvider: {
+        name: 'Empty-Router',
+        async calculateRoutes(req) {
+          return {
+            origin: req.origin,
+            destination: req.destination,
+            profile: req.profile,
+            routes: [],
+            provider: 'Empty-Router',
+            attribution: '© OpenStreetMap contributors',
+            voiceGuidanceImplemented: false,
+            notice: 'No drivable path between these coordinates.'
+          };
+        }
+      }
+    });
+    const res = await emptyRouteApp.request('http://localhost/api/v1/routes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        origin: { latitude: 13.0, longitude: 77.5 },
+        destination: { latitude: 11.6, longitude: 92.7 },
+        profile: 'driving'
+      })
+    });
+    assert.equal(res.status, 200);
+    const data = (await res.json()) as Record<string, any>;
+    assert.deepEqual(data.routes, []);
+    assert.match(data.notice, /No drivable path/i);
+  });
+
+  it('guards against malformed non-JSON or network failures in Nominatim/OSRM providers', async () => {
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async () =>
+        new Response('<html>bad gateway</html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' }
+        });
+      const geocoder = new NominatimGeocodingProvider('https://example.invalid');
+      await assert.rejects(
+        () => geocoder.search('Delhi', 5),
+        (err: unknown) => err instanceof UpstreamProviderError && err.statusCode === 502
+      );
+
+      globalThis.fetch = async () => {
+        throw new Error('ECONNREFUSED');
+      };
+      const router = new OsrmRoutingProvider('https://example.invalid');
+      await assert.rejects(
+        () =>
+          router.calculateRoutes({
+            origin: { latitude: 28.61, longitude: 77.2 },
+            destination: { latitude: 28.62, longitude: 77.22 },
+            profile: 'driving'
+          }),
+        (err: unknown) => err instanceof UpstreamProviderError && err.statusCode === 502
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

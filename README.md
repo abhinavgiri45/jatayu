@@ -11,7 +11,7 @@ JATAYU is an open-source, India-first multi-platform navigation ecosystem with a
 
 ## Ecosystem Editions
 
-1. **JATAYU Web (`apps/web`)** — Map-first TypeScript + React + Vite + Leaflet web application opening directly into the interactive map (search, directions, route display, navigation mode, configurable tile styles, and optional diagnostics).
+1. **JATAYU Web (`apps/web`) — Milestone 2 Complete (Local Verification)** — Map-first TypeScript + React + Vite + Leaflet web navigation app opening directly into India with Survey-of-India-aligned composite boundaries (`india-boundary.geojson`, CC-0), debounced place search (`AbortController`), origin autocomplete & swap, driving/walking multi-route directions with turn steps, live location validation (stale/timeout/denied handling without ever labelling browser geolocation as NavIC), real route-progress Navigation Mode, and lazy-loaded diagnostics.
 2. **JATAYU PC (`apps/pc`)** — Reserved for Milestone 3: native C++ / Qt 6 / CMake desktop application opening directly into a full-window map interface.
 3. **JATAYU Mobile (`apps/android`)** — Reserved for Milestone 4: native Java / Gradle / MapLibre Native Android application launching directly into the map screen.
 
@@ -72,8 +72,19 @@ npm run dev:web
 
 ---
 
+## Documentation Index
+
+- [Ecosystem Architecture](docs/architecture/ECOSYSTEM.md) & [MapLibre Evaluation](docs/architecture/MAPLIBRE_EVALUATION.md)
+- [Provider Evaluation (Nominatim & OSRM)](docs/architecture/PROVIDER_EVALUATION.md)
+- [Backend API Specification](docs/architecture/API.md)
+- [Official NavIC Integration Policy](docs/NAVIC_INTEGRATION_POLICY.md) & [Hardware Requirements](docs/HARDWARE_REQUIREMENTS.md)
+- [Milestone 2 Report](docs/MILESTONE_2_REPORT.md)
+
+---
+
 ## Licensing & Free-Tier Boundaries
 
 - **Software License:** [GNU GPL-3.0](LICENSE)
-- **Map Data:** © OpenStreetMap contributors ([ODbL 1.0](NOTICE))
+- **Map & Boundary Data:** © OpenStreetMap contributors ([ODbL 1.0](NOTICE)); official India composite boundary overlay derived from DataMeet (`india-composite.geojson`, CC-0)
 - **Free-Tier Policy:** Target ₹0 expenditure using open-source tools and free tiers. Public OpenStreetMap tile, Nominatim, and OSRM servers have strict usage limits and are never assumed to provide unlimited free production traffic.
+- **Known M2 Limitations:** Voice turn-by-turn TTS is not yet implemented; real-time traffic and road closures are not available; physical NavIC receiver integration is deferred to Milestone 5.

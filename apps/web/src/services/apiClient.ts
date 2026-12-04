@@ -34,7 +34,13 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     }
   });
 
-  const data = (await res.json()) as T | ApiErrorEnvelope;
+  let data: T | ApiErrorEnvelope;
+  try {
+    data = (await res.json()) as T | ApiErrorEnvelope;
+  } catch {
+    throw new Error(`Invalid response received from backend (${res.status}).`);
+  }
+
   if (!res.ok) {
     const errMsg =
       typeof data === 'object' && data !== null && 'error' in data
@@ -48,29 +54,39 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 export async function searchPlaces(
   query: string,
   bias?: GeoPoint,
-  limit = 6
+  limit = 6,
+  signal?: AbortSignal
 ): Promise<SearchResponse> {
   const params = new URLSearchParams({ q: query, limit: String(limit) });
   if (bias) {
     params.set('lat', String(bias.latitude));
     params.set('lon', String(bias.longitude));
   }
-  return requestJson<SearchResponse>(`/api/v1/search?${params.toString()}`);
+  return requestJson<SearchResponse>(`/api/v1/search?${params.toString()}`, { signal });
 }
 
-export async function reverseGeocode(point: GeoPoint): Promise<ReverseGeocodeResponse> {
+export async function reverseGeocode(
+  point: GeoPoint,
+  signal?: AbortSignal
+): Promise<ReverseGeocodeResponse> {
   const params = new URLSearchParams({
     lat: String(point.latitude),
     lon: String(point.longitude)
   });
-  return requestJson<ReverseGeocodeResponse>(`/api/v1/reverse-geocode?${params.toString()}`);
+  return requestJson<ReverseGeocodeResponse>(`/api/v1/reverse-geocode?${params.toString()}`, {
+    signal
+  });
 }
 
-export async function calculateRoutes(body: RouteRequestBody): Promise<RouteResponse> {
+export async function calculateRoutes(
+  body: RouteRequestBody,
+  signal?: AbortSignal
+): Promise<RouteResponse> {
   return requestJson<RouteResponse>('/api/v1/routes', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    signal
   });
 }
 

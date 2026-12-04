@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type {
   GeoPoint,
   PlaceSearchResult,
@@ -11,10 +12,14 @@ interface PlaceDirectionsPanelProps {
   originLabel: string;
   originPoint: GeoPoint | null;
   originQuery: string;
+  originSuggestions: PlaceSearchResult[];
+  originSearching: boolean;
   onOriginQueryChange: (val: string) => void;
+  onSelectOriginSuggestion: (place: PlaceSearchResult) => void;
   onSearchOrigin: () => void;
   onUseCurrentLocationAsOrigin: () => void;
   destinationLabel: string;
+  onSwapEndpoints: () => void;
   profile: RoutingProfile;
   onProfileChange: (profile: RoutingProfile) => void;
   routes: RouteOption[];
@@ -23,6 +28,7 @@ interface PlaceDirectionsPanelProps {
   routingLoading: boolean;
   routingError: string | null;
   onOpenDirections: () => void;
+  onClearSelection: () => void;
   onCalculateRoutes: () => void;
   onStartNavigation: () => void;
   onClose: () => void;
@@ -47,10 +53,14 @@ export function PlaceDirectionsPanel({
   originLabel,
   originPoint,
   originQuery,
+  originSuggestions,
+  originSearching,
   onOriginQueryChange,
+  onSelectOriginSuggestion,
   onSearchOrigin,
   onUseCurrentLocationAsOrigin,
   destinationLabel,
+  onSwapEndpoints,
   profile,
   onProfileChange,
   routes,
@@ -59,11 +69,16 @@ export function PlaceDirectionsPanel({
   routingLoading,
   routingError,
   onOpenDirections,
+  onClearSelection,
   onCalculateRoutes,
   onStartNavigation,
   onClose
 }: PlaceDirectionsPanelProps) {
+  const [stepsExpanded, setStepsExpanded] = useState(false);
+
   if (mode === 'place' && !selectedPlace) return null;
+
+  const activeRoute = routes.find((r) => r.id === selectedRouteId) ?? routes[0] ?? null;
 
   return (
     <section className="floating-card" aria-label={mode === 'place' ? 'Selected place' : 'Directions'}>
@@ -94,13 +109,24 @@ export function PlaceDirectionsPanel({
               {selectedPlace.coordinates.latitude.toFixed(5)}°,{' '}
               {selectedPlace.coordinates.longitude.toFixed(5)}° &bull; {selectedPlace.category}
             </div>
-            <button
-              type="button"
-              className="btn-solid btn-saffron"
-              onClick={onOpenDirections}
-            >
-              Get Directions
-            </button>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button
+                type="button"
+                className="btn-solid btn-saffron"
+                style={{ flex: 1 }}
+                onClick={onOpenDirections}
+              >
+                Get Directions
+              </button>
+              <button
+                type="button"
+                className="btn-solid btn-outline"
+                onClick={onClearSelection}
+                title="Clear destination"
+              >
+                Clear
+              </button>
+            </div>
           </>
         )}
 
@@ -119,7 +145,7 @@ export function PlaceDirectionsPanel({
                       onSearchOrigin();
                     }
                   }}
-                  placeholder="Starting point (type city/place & press Enter)"
+                  placeholder="Starting point (search city or place)"
                   aria-label="Starting point"
                 />
                 <button
@@ -132,12 +158,60 @@ export function PlaceDirectionsPanel({
                   Locate
                 </button>
               </div>
-              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                Start: {originPoint ? originLabel : 'Select a starting point or tap Locate'}
+
+              {originSearching && (
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                  Searching starting points…
+                </div>
+              )}
+
+              {originSuggestions.length > 0 && (
+                <div className="suggestions-list" style={{ border: '1px solid var(--border-subtle)', borderRadius: '9px' }}>
+                  {originSuggestions.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className="suggestion-item"
+                      onClick={() => onSelectOriginSuggestion(s)}
+                    >
+                      <span className="suggestion-title">{s.name}</span>
+                      <span className="suggestion-sub">{s.displayName}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                  Start: {originPoint ? originLabel : 'Select a starting point or tap Locate'}
+                </span>
+                {originPoint && selectedPlace && (
+                  <button
+                    type="button"
+                    className="btn-solid btn-outline"
+                    style={{ padding: '3px 8px', fontSize: '0.75rem' }}
+                    onClick={onSwapEndpoints}
+                    title="Swap starting point and destination"
+                  >
+                    ⇅ Swap
+                  </button>
+                )}
               </div>
 
-              <div className="field-input" style={{ background: 'var(--surface-subtle)' }}>
-                <strong>To:</strong> {destinationLabel || 'Search or tap map for destination'}
+              <div className="field-input" style={{ background: 'var(--surface-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>
+                  <strong>To:</strong> {destinationLabel || 'Search or tap map for destination'}
+                </span>
+                {selectedPlace && (
+                  <button
+                    type="button"
+                    style={{ background: 'transparent', border: 0, cursor: 'pointer', color: 'var(--text-muted)', fontWeight: 600 }}
+                    onClick={onClearSelection}
+                    aria-label="Clear destination"
+                  >
+                    Clear
+                  </button>
+                )}
               </div>
             </div>
 
@@ -195,6 +269,34 @@ export function PlaceDirectionsPanel({
                     </div>
                   </button>
                 ))}
+
+                {activeRoute && activeRoute.steps.length > 0 && (
+                  <div>
+                    <button
+                      type="button"
+                      className="btn-solid btn-outline"
+                      style={{ width: '100%', padding: '6px 10px', fontSize: '0.8rem' }}
+                      onClick={() => setStepsExpanded((v) => !v)}
+                    >
+                      {stepsExpanded
+                        ? 'Hide Turn Steps'
+                        : `View Turn Steps (${activeRoute.steps.length})`}
+                    </button>
+
+                    {stepsExpanded && (
+                      <ol className="steps-preview-list">
+                        {activeRoute.steps.map((st, idx) => (
+                          <li key={`${idx}-${st.instruction}`}>
+                            <span>{st.instruction}</span>
+                            <span style={{ color: 'var(--text-muted)', marginLeft: '6px' }}>
+                              ({formatDistance(st.distanceMeters)})
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                )}
 
                 <button
                   type="button"

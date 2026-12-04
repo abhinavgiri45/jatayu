@@ -520,6 +520,27 @@ body,
   filter: invert(92%) hue-rotate(180deg) brightness(95%) contrast(90%);
 }
 
+.steps-preview-list {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  max-height: 165px;
+  overflow-y: auto;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
 .map-shell.is-navigating .map-controls-stack {
   bottom: 112px;
 }

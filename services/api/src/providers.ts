@@ -32,7 +32,51 @@ export class UpstreamProviderError extends Error {
 }
 
 const OSM_ATTRIBUTION = '© OpenStreetMap contributors (ODbL 1.0)';
-const JATAYU_USER_AGENT = 'JATAYU-Navigation/0.1.0 (+https://github.com/abhinavgiri45/jatayu)';
+const JATAYU_USER_AGENT = 'JATAYU-Navigation/0.2.0 (+https://github.com/abhinavgiri45/jatayu)';
+const UPSTREAM_TIMEOUT_MS = 8000;
+
+async function fetchJsonWithGuard(
+  providerName: string,
+  url: string
+): Promise<unknown> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: {
+        'User-Agent': JATAYU_USER_AGENT,
+        Accept: 'application/json'
+      },
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+    });
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === 'TimeoutError';
+    throw new UpstreamProviderError(
+      providerName,
+      isTimeout
+        ? `${providerName} request timed out after ${UPSTREAM_TIMEOUT_MS / 1000}s.`
+        : `Network failure communicating with ${providerName}.`,
+      502
+    );
+  }
+
+  if (!res.ok) {
+    throw new UpstreamProviderError(
+      providerName,
+      `${providerName} returned HTTP ${res.status}. Public OSM services enforce strict rate limits and are not unlimited.`,
+      502
+    );
+  }
+
+  try {
+    return await res.json();
+  } catch {
+    throw new UpstreamProviderError(
+      providerName,
+      `${providerName} returned an invalid non-JSON response.`,
+      502
+    );
+  }
+}
 
 export class NominatimGeocodingProvider implements GeocodingProvider {
   public readonly name = 'Nominatim-Compatible (OpenStreetMap)';
@@ -61,23 +105,26 @@ export class NominatimGeocodingProvider implements GeocodingProvider {
       params.set('viewbox', '68.1,37.1,97.4,6.7');
     }
 
-    const res = await fetch(`${this.baseUrl}/search?${params.toString()}`, {
-      headers: {
-        'User-Agent': JATAYU_USER_AGENT,
-        Accept: 'application/json'
-      }
-    });
+    const raw = await fetchJsonWithGuard(
+      this.name,
+      `${this.baseUrl}/search?${params.toString()}`
+    );
 
-    if (!res.ok) {
+    if (!Array.isArray(raw)) {
       throw new UpstreamProviderError(
         this.name,
-        `Geocoding service returned HTTP ${res.status}. Public OSM geocoding enforces strict rate limits.`
+        `${this.name} returned an unexpected search response structure.`
       );
     }
 
-    const rows = (await res.json()) as Array<Record<string, any>>;
-    const results: PlaceSearchResult[] = rows
-      .filter((r) => Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lon)))
+    const results: PlaceSearchResult[] = raw
+      .filter(
+        (r): r is Record<string, any> =>
+          typeof r === 'object' &&
+          r !== null &&
+          Number.isFinite(Number(r.lat)) &&
+          Number.isFinite(Number(r.lon))
+      )
       .map((r) => ({
         id: String(r.place_id ?? `${r.lat},${r.lon}`),
         name: String(r.name || r.display_name?.split(',')[0] || query),
@@ -122,21 +169,19 @@ export class NominatimGeocodingProvider implements GeocodingProvider {
       addressdetails: '1'
     });
 
-    const res = await fetch(`${this.baseUrl}/reverse?${params.toString()}`, {
-      headers: {
-        'User-Agent': JATAYU_USER_AGENT,
-        Accept: 'application/json'
-      }
-    });
+    const raw = await fetchJsonWithGuard(
+      this.name,
+      `${this.baseUrl}/reverse?${params.toString()}`
+    );
 
-    if (!res.ok) {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
       throw new UpstreamProviderError(
         this.name,
-        `Reverse geocoding service returned HTTP ${res.status}.`
+        `${this.name} returned an unexpected reverse-geocode response structure.`
       );
     }
 
-    const row = (await res.json()) as Record<string, any>;
+    const row = raw as Record<string, any>;
     if (row.error || !Number.isFinite(Number(row.lat)) || !Number.isFinite(Number(row.lon))) {
       return {
         coordinates: point,
@@ -198,24 +243,19 @@ export class OsrmRoutingProvider implements RoutingProvider {
       overview: 'full'
     });
 
-    const res = await fetch(
-      `${this.baseUrl}/route/v1/${osrmProfile}/${coordsPath}?${params.toString()}`,
-      {
-        headers: {
-          'User-Agent': JATAYU_USER_AGENT,
-          Accept: 'application/json'
-        }
-      }
+    const raw = await fetchJsonWithGuard(
+      this.name,
+      `${this.baseUrl}/route/v1/${osrmProfile}/${coordsPath}?${params.toString()}`
     );
 
-    if (!res.ok) {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
       throw new UpstreamProviderError(
         this.name,
-        `Routing service returned HTTP ${res.status}. Public OSRM servers are not intended for unlimited production traffic.`
+        `${this.name} returned an unexpected routing response structure.`
       );
     }
 
-    const payload = (await res.json()) as Record<string, any>;
+    const payload = raw as Record<string, any>;
     if (payload.code !== 'Ok' || !Array.isArray(payload.routes) || payload.routes.length === 0) {
       return {
         origin: request.origin,

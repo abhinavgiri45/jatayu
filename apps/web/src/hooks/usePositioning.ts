@@ -6,6 +6,7 @@ import {
   UnconnectedNavICPositionProvider
 } from '@jatayu/shared';
 import { fetchPositionStatus } from '../services/apiClient';
+import { validateGeoReading } from '../utils/navigationMath';
 
 export type LocationMode = 'NONE' | 'DEVICE_BROWSER' | 'SIMULATOR';
 
@@ -14,16 +15,30 @@ export interface ActiveLocationState {
   point: GeoPoint | null;
   accuracyMeters: number | null;
   timestampIso: string | null;
+  isStale: boolean;
+  warningMessage: string | null;
   label: string;
   isNavic: false;
   errorMessage: string | null;
   locating: boolean;
 }
 
+function mapGeolocationError(err: GeolocationPositionError): string {
+  switch (err.code) {
+    case err.PERMISSION_DENIED:
+      return 'Location permission denied. Search or tap the map to select a starting point.';
+    case err.TIMEOUT:
+      return 'Location request timed out. A compatible NavIC receiver or clear sky is required.';
+    case err.POSITION_UNAVAILABLE:
+    default:
+      return 'Device location is currently unavailable. A compatible NavIC receiver is required for NavIC fixes.';
+  }
+}
+
 /**
  * NavIC-first positioning hook.
- * Never labels browser geolocation as NavIC and never silently substitutes GPS
- * when NavIC receiver hardware is unavailable.
+ * Handles permission denial, timeouts, stale/inaccurate readings, and permission
+ * loss during active navigation—never labelling browser geolocation as NavIC.
  */
 export function usePositioning() {
   const localProvider = useMemo(() => new UnconnectedNavICPositionProvider(), []);
@@ -56,6 +71,8 @@ export function usePositioning() {
     point: null,
     accuracyMeters: null,
     timestampIso: null,
+    isStale: false,
+    warningMessage: null,
     label: 'NavIC receiver not connected',
     isNavic: false,
     errorMessage: null,
@@ -66,7 +83,7 @@ export function usePositioning() {
     fetchPositionStatus()
       .then((data) => setNavicStatus(data))
       .catch(() => {
-        // Keep local honest unconnected state if backend is offline.
+        // Keep honest offline fallback.
       });
   }, []);
 
@@ -79,10 +96,41 @@ export function usePositioning() {
 
   useEffect(() => stopWatching, [stopWatching]);
 
-  /**
-   * Requests optional ordinary browser device geolocation.
-   * Explicitly labelled as browser device location (NEVER NavIC).
-   */
+  const applyBrowserPosition = useCallback((pos: GeolocationPosition) => {
+    const acc = Number.isFinite(pos.coords.accuracy) ? Math.round(pos.coords.accuracy) : null;
+    const check = validateGeoReading(
+      pos.coords.latitude,
+      pos.coords.longitude,
+      acc,
+      pos.timestamp
+    );
+
+    if (!check.valid) {
+      setLocation((prev) => ({
+        ...prev,
+        locating: false,
+        errorMessage: check.warning ?? 'Invalid device geolocation reading.'
+      }));
+      return;
+    }
+
+    setLocation({
+      mode: 'DEVICE_BROWSER',
+      point: {
+        latitude: Number(pos.coords.latitude.toFixed(6)),
+        longitude: Number(pos.coords.longitude.toFixed(6))
+      },
+      accuracyMeters: acc,
+      timestampIso: new Date(pos.timestamp).toISOString(),
+      isStale: check.isStale,
+      warningMessage: check.warning,
+      label: 'Device Location (Browser — Not NavIC)',
+      isNavic: false,
+      errorMessage: null,
+      locating: false
+    });
+  }, []);
+
   const requestBrowserLocation = useCallback(() => {
     stopWatching();
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
@@ -90,7 +138,7 @@ export function usePositioning() {
         ...prev,
         locating: false,
         errorMessage:
-          'Browser geolocation is unavailable, and no NavIC receiver is connected.'
+          'Browser geolocation is unavailable in this browser, and no NavIC receiver is connected.'
       }));
       return;
     }
@@ -98,61 +146,40 @@ export function usePositioning() {
     setLocation((prev) => ({ ...prev, locating: true, errorMessage: null }));
 
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocation({
-          mode: 'DEVICE_BROWSER',
-          point: {
-            latitude: Number(pos.coords.latitude.toFixed(6)),
-            longitude: Number(pos.coords.longitude.toFixed(6))
-          },
-          accuracyMeters: Math.round(pos.coords.accuracy),
-          timestampIso: new Date(pos.timestamp).toISOString(),
-          label: 'Device Location (Browser — Not NavIC)',
-          isNavic: false,
-          errorMessage: null,
-          locating: false
-        });
-      },
+      applyBrowserPosition,
       (err) => {
-        const reason =
-          err.code === err.PERMISSION_DENIED
-            ? 'Location permission denied. You can still search or pick points on the map.'
-            : 'Unable to determine device location. A compatible NavIC receiver is required for NavIC fixes.';
         setLocation((prev) => ({
           ...prev,
           locating: false,
-          errorMessage: reason
+          errorMessage: mapGeolocationError(err)
         }));
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
     );
-  }, [stopWatching]);
+  }, [applyBrowserPosition, stopWatching]);
 
   const startWatchBrowserLocation = useCallback(() => {
-    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) return;
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      setLocation((prev) => ({
+        ...prev,
+        errorMessage: 'Device geolocation unavailable during navigation.'
+      }));
+      return;
+    }
     stopWatching();
     watchIdRef.current = navigator.geolocation.watchPosition(
-      (pos) => {
-        setLocation({
-          mode: 'DEVICE_BROWSER',
-          point: {
-            latitude: Number(pos.coords.latitude.toFixed(6)),
-            longitude: Number(pos.coords.longitude.toFixed(6))
-          },
-          accuracyMeters: Math.round(pos.coords.accuracy),
-          timestampIso: new Date(pos.timestamp).toISOString(),
-          label: 'Device Location (Browser — Not NavIC)',
-          isNavic: false,
-          errorMessage: null,
-          locating: false
-        });
+      applyBrowserPosition,
+      (err) => {
+        setLocation((prev) => ({
+          ...prev,
+          point: err.code === err.PERMISSION_DENIED ? null : prev.point,
+          mode: err.code === err.PERMISSION_DENIED ? 'NONE' : prev.mode,
+          errorMessage: mapGeolocationError(err)
+        }));
       },
-      () => {
-        // Keep last valid point or fallback cleanly without fabricating.
-      },
-      { enableHighAccuracy: true, maximumAge: 5000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 }
     );
-  }, [stopWatching]);
+  }, [applyBrowserPosition, stopWatching]);
 
   const runSimulatedStep = useCallback(
     async (anchorIndex = 0) => {
@@ -167,6 +194,8 @@ export function usePositioning() {
           point: { latitude: c.latitude, longitude: c.longitude },
           accuracyMeters: null,
           timestampIso: res.engineOutput.observation.observedAtIso,
+          isStale: false,
+          warningMessage: 'Simulated coordinates only — not real NavIC.',
           label: 'Simulated Receiver (Testing Only — Not Live NavIC)',
           isNavic: false,
           errorMessage: null,
@@ -184,6 +213,8 @@ export function usePositioning() {
       point: null,
       accuracyMeters: null,
       timestampIso: null,
+      isStale: false,
+      warningMessage: null,
       label: 'NavIC receiver not connected',
       isNavic: false,
       errorMessage: null,

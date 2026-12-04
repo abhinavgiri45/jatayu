@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { GeoPoint, RouteOption } from '@jatayu/api-contracts';
@@ -20,7 +20,7 @@ interface MapCanvasProps {
   onSelectRoute: (routeId: string) => void;
 }
 
-export function MapCanvas({
+export const MapCanvas = memo(function MapCanvas({
   center,
   zoom,
   styleConfig,
@@ -289,4 +289,4 @@ export function MapCanvas({
       aria-label="JATAYU interactive navigation map"
     />
   );
-}
+});

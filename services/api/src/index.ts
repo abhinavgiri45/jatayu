@@ -31,6 +31,30 @@ export interface Env {
 export interface AppDependencies {
   geocodingProvider?: GeocodingProvider;
   routingProvider?: RoutingProvider;
+  /** Maximum requests per minute per client key inside an isolate (defaults to 60). */
+  rateLimitPerMinute?: number;
+}
+
+class SlidingWindowLimiter {
+  private readonly buckets = new Map<string, number[]>();
+  private readonly maxPerMinute: number;
+
+  constructor(maxPerMinute: number) {
+    this.maxPerMinute = maxPerMinute;
+  }
+
+  public allow(key: string, nowMs = Date.now()): boolean {
+    if (this.maxPerMinute <= 0) return true;
+    const cutoff = nowMs - 60_000;
+    const prev = (this.buckets.get(key) ?? []).filter((ts) => ts > cutoff);
+    if (prev.length >= this.maxPerMinute) {
+      this.buckets.set(key, prev);
+      return false;
+    }
+    prev.push(nowMs);
+    this.buckets.set(key, prev);
+    return true;
+  }
 }
 
 const VALID_SYSTEM_FILTERS: ReadonlySet<string> = new Set<SatelliteSystem>([
@@ -67,6 +91,7 @@ function isAllowedDynamicOrigin(origin: string, env?: string): boolean {
 export function createApp(deps?: AppDependencies) {
   const app = new Hono<{ Bindings: Env }>();
   const navicProvider = new UnconnectedNavICPositionProvider();
+  const limiter = new SlidingWindowLimiter(deps?.rateLimitPerMinute ?? 60);
 
   const getGeocoder = (env?: Env): GeocodingProvider =>
     deps?.geocodingProvider ?? new NominatimGeocodingProvider(env?.GEOCODING_BASE_URL);
@@ -92,6 +117,24 @@ export function createApp(deps?: AppDependencies) {
       maxAge: 86400
     });
     return corsMiddleware(c, next);
+  });
+
+  app.use('/api/v1/*', async (c, next) => {
+    if (c.req.method === 'OPTIONS') return next();
+    const clientIp = c.req.header('CF-Connecting-IP') ?? 'local';
+    if (!limiter.allow(clientIp)) {
+      return c.json(
+        {
+          error: {
+            code: 'RATE_LIMIT_EXCEEDED',
+            message:
+              'Too many requests in a short window. Public geocoding and routing services require rate limiting.'
+          }
+        },
+        429
+      );
+    }
+    return next();
   });
 
   app.get('/api/health', (c) => {
@@ -207,6 +250,7 @@ export function createApp(deps?: AppDependencies) {
 
     try {
       const result = await getGeocoder(c.env).search(rawQuery, limit, bias);
+      c.header('Cache-Control', 'public, max-age=120');
       return c.json(result, 200);
     } catch (err) {
       if (err instanceof UpstreamProviderError) {

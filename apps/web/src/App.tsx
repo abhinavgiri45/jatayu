@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import type L from 'leaflet';
 import type {
   GeoPoint,
@@ -6,7 +6,6 @@ import type {
   RouteOption,
   RoutingProfile
 } from '@jatayu/api-contracts';
-import { DiagnosticsModal } from './components/DiagnosticsModal';
 import { MapCanvas } from './components/MapCanvas';
 import { MapControls } from './components/MapControls';
 import { NavigationOverlay } from './components/NavigationOverlay';
@@ -25,6 +24,10 @@ import {
   searchPlaces
 } from './services/apiClient';
 
+const DiagnosticsModal = lazy(() =>
+  import('./components/DiagnosticsModal').then((m) => ({ default: m.DiagnosticsModal }))
+);
+
 export function App() {
   const mapInstanceRef = useRef<L.Map | null>(null);
   const {
@@ -41,12 +44,13 @@ export function App() {
   const [showIndiaBoundary, setShowIndiaBoundary] = useState(true);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
 
-  // Search state
+  // Destination search state
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState<PlaceSearchResult[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchEmpty, setSearchEmpty] = useState<string | null>(null);
+  const skipNextSuggestRef = useRef(false);
 
   // Place & Directions state
   const [panelMode, setPanelMode] = useState<'closed' | 'place' | 'directions'>('closed');
@@ -54,6 +58,9 @@ export function App() {
   const [originPoint, setOriginPoint] = useState<GeoPoint | null>(null);
   const [originLabel, setOriginLabel] = useState('');
   const [originQuery, setOriginQuery] = useState('');
+  const [originSuggestions, setOriginSuggestions] = useState<PlaceSearchResult[]>([]);
+  const [originSearching, setOriginSearching] = useState(false);
+  const skipNextOriginSuggestRef = useRef(false);
 
   const [profile, setProfile] = useState<RoutingProfile>('driving');
   const [routes, setRoutes] = useState<RouteOption[]>([]);
@@ -65,11 +72,10 @@ export function App() {
   const [navigating, setNavigating] = useState(false);
   const [navStepIndex, setNavStepIndex] = useState(0);
   const [followUser, setFollowUser] = useState(false);
-  const skipNextSuggestRef = useRef(false);
 
   const selectedRoute = routes.find((r) => r.id === selectedRouteId) ?? routes[0] ?? null;
 
-  // Debounced live search suggestions
+  // Debounced destination search suggestions with AbortController
   useEffect(() => {
     if (skipNextSuggestRef.current) {
       skipNextSuggestRef.current = false;
@@ -83,17 +89,24 @@ export function App() {
       return;
     }
 
+    const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setSearchLoading(true);
       setSearchError(null);
       setSearchEmpty(null);
       try {
-        const res = await searchPlaces(trimmed, location.point ?? undefined);
+        const res = await searchPlaces(
+          trimmed,
+          location.point ?? undefined,
+          6,
+          controller.signal
+        );
         setSuggestions(res.results);
         if (res.results.length === 0) {
           setSearchEmpty(res.notice ?? 'No places found for this search.');
         }
       } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         setSuggestions([]);
         setSearchError(err instanceof Error ? err.message : 'Unable to reach search service.');
       } finally {
@@ -101,8 +114,49 @@ export function App() {
       }
     }, 350);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [query, location.point]);
+
+  // Debounced starting-point suggestions inside Directions mode
+  useEffect(() => {
+    if (panelMode !== 'directions') return;
+    if (skipNextOriginSuggestRef.current) {
+      skipNextOriginSuggestRef.current = false;
+      return;
+    }
+    const trimmed = originQuery.trim();
+    if (trimmed.length < 2) {
+      setOriginSuggestions([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setOriginSearching(true);
+      try {
+        const res = await searchPlaces(
+          trimmed,
+          location.point ?? undefined,
+          4,
+          controller.signal
+        );
+        setOriginSuggestions(res.results);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setOriginSuggestions([]);
+      } finally {
+        setOriginSearching(false);
+      }
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [originQuery, panelMode, location.point]);
 
   const handleSubmitSearch = useCallback(async () => {
     const trimmed = query.trim();
@@ -141,6 +195,51 @@ export function App() {
     }
   }, []);
 
+  const handleSelectOriginSuggestion = useCallback((place: PlaceSearchResult) => {
+    skipNextOriginSuggestRef.current = true;
+    setOriginPoint(place.coordinates);
+    setOriginLabel(place.name);
+    setOriginQuery(place.name);
+    setOriginSuggestions([]);
+    setRoutingError(null);
+  }, []);
+
+  const handleClearSelection = useCallback(() => {
+    skipNextSuggestRef.current = true;
+    setSelectedPlace(null);
+    setQuery('');
+    setSuggestions([]);
+    setSearchEmpty(null);
+    setRoutes([]);
+    setSelectedRouteId(null);
+    setRoutingError(null);
+    setPanelMode('closed');
+  }, []);
+
+  const handleSwapEndpoints = useCallback(() => {
+    if (!originPoint || !selectedPlace) return;
+    const prevOriginPt = originPoint;
+    const prevOriginName = originLabel || 'Starting Point';
+    const prevDest = selectedPlace;
+
+    skipNextOriginSuggestRef.current = true;
+    skipNextSuggestRef.current = true;
+    setOriginPoint(prevDest.coordinates);
+    setOriginLabel(prevDest.name);
+    setOriginQuery(prevDest.name);
+
+    setSelectedPlace({
+      ...prevDest,
+      id: `swapped-${Date.now()}`,
+      name: prevOriginName,
+      displayName: prevOriginName,
+      coordinates: prevOriginPt
+    });
+    setQuery(prevOriginName);
+    setRoutes([]);
+    setSelectedRouteId(null);
+  }, [originPoint, originLabel, selectedPlace]);
+
   const handleMapClick = useCallback(
     async (point: GeoPoint) => {
       if (navigating) return;
@@ -176,7 +275,6 @@ export function App() {
     [navigating]
   );
 
-  // Sync device/simulated location into origin automatically when available and origin unset
   useEffect(() => {
     if (location.point && !originPoint) {
       setOriginPoint(location.point);
@@ -184,7 +282,6 @@ export function App() {
     }
   }, [location.point, location.label, originPoint]);
 
-  // Pan to location when user explicitly triggers locate or simulator
   useEffect(() => {
     if (location.point && mapInstanceRef.current && !navigating) {
       mapInstanceRef.current.setView(
@@ -205,14 +302,11 @@ export function App() {
         setRoutingError(`No starting point found matching "${trimmed}".`);
         return;
       }
-      const first = res.results[0];
-      setOriginPoint(first.coordinates);
-      setOriginLabel(first.name);
-      setOriginQuery(first.name);
+      handleSelectOriginSuggestion(res.results[0]);
     } catch (err) {
       setRoutingError(err instanceof Error ? err.message : 'Unable to resolve starting point.');
     }
-  }, [originQuery]);
+  }, [originQuery, handleSelectOriginSuggestion]);
 
   const handleCalculateRoutes = useCallback(async () => {
     if (!originPoint || !selectedPlace) {
@@ -278,6 +372,13 @@ export function App() {
     map.setView(DEFAULT_INDIA_CENTER, DEFAULT_INDIA_ZOOM, { animate: true });
   }, []);
 
+  const handleMapReady = useCallback((map: L.Map) => {
+    mapInstanceRef.current = map;
+  }, []);
+
+  const handleZoomIn = useCallback(() => mapInstanceRef.current?.zoomIn(), []);
+  const handleZoomOut = useCallback(() => mapInstanceRef.current?.zoomOut(), []);
+
   const statusDotClass =
     location.mode === 'DEVICE_BROWSER'
       ? 'dot-blue'
@@ -298,9 +399,7 @@ export function App() {
         routes={routes}
         selectedRouteId={selectedRouteId}
         followUser={followUser}
-        onMapReady={(map) => {
-          mapInstanceRef.current = map;
-        }}
+        onMapReady={handleMapReady}
         onMapClick={handleMapClick}
         onSelectRoute={setSelectedRouteId}
       />
@@ -311,12 +410,7 @@ export function App() {
             query={query}
             onQueryChange={setQuery}
             onSubmitSearch={handleSubmitSearch}
-            onClear={() => {
-              setQuery('');
-              setSuggestions([]);
-              setSearchError(null);
-              setSearchEmpty(null);
-            }}
+            onClear={handleClearSelection}
             onOpenDirections={() => {
               setSuggestions([]);
               setSearchEmpty(null);
@@ -331,6 +425,9 @@ export function App() {
           />
 
           {location.errorMessage && <div className="inline-error">{location.errorMessage}</div>}
+          {!location.errorMessage && location.warningMessage && location.mode === 'DEVICE_BROWSER' && (
+            <div className="inline-note">{location.warningMessage}</div>
+          )}
 
           {panelMode !== 'closed' && (
             <PlaceDirectionsPanel
@@ -339,7 +436,10 @@ export function App() {
               originLabel={originLabel}
               originPoint={originPoint}
               originQuery={originQuery}
+              originSuggestions={originSuggestions}
+              originSearching={originSearching}
               onOriginQueryChange={setOriginQuery}
+              onSelectOriginSuggestion={handleSelectOriginSuggestion}
               onSearchOrigin={handleSearchOrigin}
               onUseCurrentLocationAsOrigin={() => {
                 requestBrowserLocation();
@@ -349,6 +449,7 @@ export function App() {
                 }
               }}
               destinationLabel={selectedPlace?.name ?? ''}
+              onSwapEndpoints={handleSwapEndpoints}
               profile={profile}
               onProfileChange={setProfile}
               routes={routes}
@@ -356,11 +457,8 @@ export function App() {
               onSelectRoute={setSelectedRouteId}
               routingLoading={routingLoading}
               routingError={routingError}
-              onOpenDirections={() => {
-              setSuggestions([]);
-              setSearchEmpty(null);
-              setPanelMode('directions');
-            }}
+              onOpenDirections={() => setPanelMode('directions')}
+              onClearSelection={handleClearSelection}
               onCalculateRoutes={handleCalculateRoutes}
               onStartNavigation={handleStartNavigation}
               onClose={() => {
@@ -376,7 +474,9 @@ export function App() {
       {navigating && selectedRoute && (
         <NavigationOverlay
           route={selectedRoute}
-          stepIndex={navStepIndex}
+          destinationName={selectedPlace?.name ?? ''}
+          location={location}
+          manualStepIndex={navStepIndex}
           onAdvanceStep={() =>
             setNavStepIndex((idx) => Math.min(idx + 1, Math.max(0, selectedRoute.steps.length - 1)))
           }
@@ -390,8 +490,8 @@ export function App() {
         onSelectStyle={setActiveStyle}
         showIndiaBoundary={showIndiaBoundary}
         onToggleIndiaBoundary={setShowIndiaBoundary}
-        onZoomIn={() => mapInstanceRef.current?.zoomIn()}
-        onZoomOut={() => mapInstanceRef.current?.zoomOut()}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
         onResetOrientation={handleResetOrientation}
         onLocateMe={requestBrowserLocation}
         locating={location.locating}
@@ -417,18 +517,22 @@ export function App() {
         </div>
       )}
 
-      <DiagnosticsModal
-        open={diagnosticsOpen}
-        onClose={() => setDiagnosticsOpen(false)}
-        navicStatus={navicStatus}
-        location={location}
-        onRunSimulator={(idx) => {
-          void runSimulatedStep(idx);
-        }}
-        onClearLocation={() => {
-          void clearSimulatedLocation();
-        }}
-      />
+      {diagnosticsOpen && (
+        <Suspense fallback={null}>
+          <DiagnosticsModal
+            open={diagnosticsOpen}
+            onClose={() => setDiagnosticsOpen(false)}
+            navicStatus={navicStatus}
+            location={location}
+            onRunSimulator={(idx) => {
+              void runSimulatedStep(idx);
+            }}
+            onClearLocation={() => {
+              void clearSimulatedLocation();
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

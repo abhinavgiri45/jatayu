@@ -1,9 +1,13 @@
-import type { RouteOption } from '@jatayu/api-contracts';
+import type { GeoPoint, RouteOption } from '@jatayu/api-contracts';
+import type { ActiveLocationState } from '../hooks/usePositioning';
+import { computeRouteProgress } from '../utils/navigationMath';
 import { formatDistance, formatDuration } from './PlaceDirectionsPanel';
 
 interface NavigationOverlayProps {
   route: RouteOption;
-  stepIndex: number;
+  destinationName: string;
+  location: ActiveLocationState;
+  manualStepIndex: number;
   onAdvanceStep: () => void;
   onRecentre: () => void;
   onExit: () => void;
@@ -11,41 +15,77 @@ interface NavigationOverlayProps {
 
 export function NavigationOverlay({
   route,
-  stepIndex,
+  destinationName,
+  location,
+  manualStepIndex,
   onAdvanceStep,
   onRecentre,
   onExit
 }: NavigationOverlayProps) {
-  const steps = route.steps;
-  const activeStep = steps[stepIndex] ?? null;
+  const hasLivePoint = location.point !== null && !location.isStale;
+  const progress = hasLivePoint
+    ? computeRouteProgress(location.point as GeoPoint, route)
+    : null;
 
-  const remainingDistance = steps
-    .slice(stepIndex)
-    .reduce((acc, s) => acc + s.distanceMeters, 0);
-  const remainingDuration = steps
-    .slice(stepIndex)
-    .reduce((acc, s) => acc + s.durationSeconds, 0);
+  const activeStep = progress
+    ? progress.activeStep
+    : (route.steps[manualStepIndex] ?? null);
 
-  const etaDate = new Date(Date.now() + (remainingDuration || route.durationSeconds) * 1000);
-  const etaText = etaDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const remainingDist = progress
+    ? progress.remainingDistanceMeters
+    : route.steps.slice(manualStepIndex).reduce((acc, s) => acc + s.distanceMeters, 0) ||
+      route.distanceMeters;
+
+  const remainingDur = progress
+    ? progress.remainingDurationSeconds
+    : route.steps.slice(manualStepIndex).reduce((acc, s) => acc + s.durationSeconds, 0) ||
+      route.durationSeconds;
+
+  const etaText = progress?.etaIso
+    ? new Date(progress.etaIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : null;
+
+  const positionNotice = location.errorMessage
+    ? location.errorMessage
+    : location.warningMessage
+      ? location.warningMessage
+      : !hasLivePoint
+        ? 'Live device position updates unavailable — showing planned route preview only.'
+        : null;
 
   return (
     <>
       <div className="nav-top-banner" role="status" aria-live="polite">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: '#38bdf8', fontWeight: 700 }}>
-            JATAYU Navigation ({route.profile})
+            JATAYU Navigation ({route.profile}) → {destinationName || 'Destination'}
           </span>
           <span style={{ fontSize: '0.73rem', color: '#94a3b8' }}>
-            Visual turn preview • Voice TTS not yet implemented
+            Visual guidance • Voice TTS not yet implemented
           </span>
         </div>
+
         <div style={{ fontSize: '1.15rem', fontWeight: 700 }}>
           {activeStep ? activeStep.instruction : `Follow ${route.summary}`}
         </div>
-        {activeStep && (
-          <div style={{ fontSize: '0.84rem', color: '#cbd5e1' }}>
-            Next maneuver segment: {formatDistance(activeStep.distanceMeters)}
+
+        <div style={{ fontSize: '0.84rem', color: '#cbd5e1', display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+          {activeStep && (
+            <span>
+              Segment: {formatDistance(progress?.distanceToNextTurnMeters ?? activeStep.distanceMeters)}
+            </span>
+          )}
+          {progress && (
+            <span>
+              Progress: {progress.progressPercent}%
+              {progress.isOffRoute ? ` (${progress.offRouteMeters} m off route)` : ''}
+            </span>
+          )}
+        </div>
+
+        {positionNotice && (
+          <div style={{ fontSize: '0.76rem', color: '#fcd34d', marginTop: '2px' }}>
+            {positionNotice}
           </div>
         )}
       </div>
@@ -53,22 +93,23 @@ export function NavigationOverlay({
       <div className="nav-bottom-bar">
         <div>
           <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--brand-emerald)' }}>
-            {formatDuration(remainingDuration || route.durationSeconds)} &bull; ETA {etaText}
+            {remainingDur !== null ? formatDuration(remainingDur) : 'Duration N/A'}
+            {etaText ? ` • ETA ${etaText}` : ' • Planned total'}
           </div>
           <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-            Remaining: {formatDistance(remainingDistance || route.distanceMeters)}
+            Remaining: {formatDistance(remainingDist)}
           </div>
         </div>
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          {steps.length > 1 && (
+          {!progress && route.steps.length > 1 && (
             <button
               type="button"
               className="btn-solid btn-outline"
               style={{ padding: '8px 10px' }}
               onClick={onAdvanceStep}
             >
-              Next Turn ({Math.min(stepIndex + 1, steps.length)}/{steps.length})
+              Next Turn ({Math.min(manualStepIndex + 1, route.steps.length)}/{route.steps.length})
             </button>
           )}
           <button
