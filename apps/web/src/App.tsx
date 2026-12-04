@@ -33,6 +33,8 @@ export function App() {
   const {
     navicStatus,
     location,
+    requireNavicOnly,
+    setRequireNavicOnly,
     requestBrowserLocation,
     startWatchBrowserLocation,
     stopWatching,
@@ -43,6 +45,7 @@ export function App() {
   const [activeStyle, setActiveStyle] = useState<MapStyleConfig>(MAP_STYLE_LAYERS[0]);
   const [showIndiaBoundary, setShowIndiaBoundary] = useState(true);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const autoCenteredOnFirstFixRef = useRef(false);
 
   // Destination search state
   const [query, setQuery] = useState('');
@@ -283,14 +286,21 @@ export function App() {
   }, [location.point, location.label, originPoint]);
 
   useEffect(() => {
-    if (location.point && mapInstanceRef.current && !navigating) {
+    if (
+      location.point &&
+      mapInstanceRef.current &&
+      !navigating &&
+      !selectedPlace &&
+      !autoCenteredOnFirstFixRef.current
+    ) {
+      autoCenteredOnFirstFixRef.current = true;
       mapInstanceRef.current.setView(
         [location.point.latitude, location.point.longitude],
-        Math.max(mapInstanceRef.current.getZoom(), 13),
+        Math.max(mapInstanceRef.current.getZoom(), 14),
         { animate: true }
       );
     }
-  }, [location.point, navigating]);
+  }, [location.point, navigating, selectedPlace]);
 
   const handleSearchOrigin = useCallback(async () => {
     const trimmed = originQuery.trim();
@@ -380,11 +390,22 @@ export function App() {
   const handleZoomOut = useCallback(() => mapInstanceRef.current?.zoomOut(), []);
 
   const statusDotClass =
-    location.mode === 'DEVICE_BROWSER'
-      ? 'dot-blue'
-      : location.mode === 'SIMULATOR'
-        ? 'dot-emerald'
+    location.automaticMode === 'NAVIC_VERIFIED'
+      ? 'dot-emerald'
+      : location.automaticMode === 'DEVICE_LOCATION'
+        ? 'dot-blue'
         : 'dot-amber';
+
+  const statusPillText =
+    location.automaticMode === 'NAVIC_VERIFIED'
+      ? location.label
+      : location.automaticMode === 'DEVICE_LOCATION'
+        ? location.mode === 'SIMULATOR'
+          ? 'Simulator (Not NavIC)'
+          : 'Device Location'
+        : location.automaticMode === 'LOCATION_PERMISSION_REQUIRED'
+          ? 'Allow location'
+          : 'NavIC Unavailable';
 
   return (
     <div className={`map-shell ${navigating ? 'is-navigating' : ''}`}>
@@ -424,7 +445,9 @@ export function App() {
             onSelectSuggestion={handleSelectSuggestion}
           />
 
-          {location.errorMessage && <div className="inline-error">{location.errorMessage}</div>}
+          {location.errorMessage && location.automaticMode !== 'LOCATION_PERMISSION_REQUIRED' && (
+            <div className="inline-error">{location.errorMessage}</div>
+          )}
           {!location.errorMessage && location.warningMessage && location.mode === 'DEVICE_BROWSER' && (
             <div className="inline-note">{location.warningMessage}</div>
           )}
@@ -493,7 +516,16 @@ export function App() {
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
         onResetOrientation={handleResetOrientation}
-        onLocateMe={requestBrowserLocation}
+        onLocateMe={() => {
+          requestBrowserLocation();
+          if (location.point && mapInstanceRef.current) {
+            mapInstanceRef.current.setView(
+              [location.point.latitude, location.point.longitude],
+              Math.max(mapInstanceRef.current.getZoom(), 15),
+              { animate: true }
+            );
+          }
+        }}
         locating={location.locating}
       />
 
@@ -502,17 +534,17 @@ export function App() {
           <button
             type="button"
             className="status-chip"
-            onClick={() => setDiagnosticsOpen(true)}
-            title="View NavIC positioning status & settings"
+            onClick={() => {
+              if (location.automaticMode === 'LOCATION_PERMISSION_REQUIRED') {
+                requestBrowserLocation();
+              } else {
+                setDiagnosticsOpen(true);
+              }
+            }}
+            title={location.reason}
           >
             <span className={`dot ${statusDotClass}`} />
-            <span>
-              {location.mode === 'NONE'
-                ? 'NavIC Receiver Required'
-                : location.mode === 'SIMULATOR'
-                  ? 'Simulator Active (Not NavIC)'
-                  : 'Device Location (Not NavIC)'}
-            </span>
+            <span>{statusPillText}</span>
           </button>
         </div>
       )}
@@ -524,6 +556,9 @@ export function App() {
             onClose={() => setDiagnosticsOpen(false)}
             navicStatus={navicStatus}
             location={location}
+            requireNavicOnly={requireNavicOnly}
+            onToggleNavicOnly={setRequireNavicOnly}
+            onRequestLocation={requestBrowserLocation}
             onRunSimulator={(idx) => {
               void runSimulatedStep(idx);
             }}

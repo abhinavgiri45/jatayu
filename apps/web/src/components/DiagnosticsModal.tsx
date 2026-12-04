@@ -8,6 +8,9 @@ interface DiagnosticsModalProps {
   onClose: () => void;
   navicStatus: PositionStatusResponse;
   location: ActiveLocationState;
+  requireNavicOnly: boolean;
+  onToggleNavicOnly: (enabled: boolean) => void;
+  onRequestLocation: () => void;
   onRunSimulator: (anchorIdx: number) => void;
   onClearLocation: () => void;
 }
@@ -17,18 +20,26 @@ export function DiagnosticsModal({
   onClose,
   navicStatus,
   location,
+  requireNavicOnly,
+  onToggleNavicOnly,
+  onRequestLocation,
   onRunSimulator,
   onClearLocation
 }: DiagnosticsModalProps) {
   if (!open) return null;
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="JATAYU Settings and NavIC Diagnostics">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="JATAYU Location and NavIC Status"
+    >
       <div className="modal-card">
         <div className="panel-header">
           <div>
-            <h2 className="panel-title">JATAYU — Settings &amp; NavIC Diagnostics</h2>
-            <p className="panel-sub">One Nation. Independent Navigation. &bull; GNU GPL-3.0</p>
+            <h2 className="panel-title">JATAYU — Location &amp; NavIC Status</h2>
+            <p className="panel-sub">Automatic built-in positioning &bull; GNU GPL-3.0</p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close settings">
             ✕
@@ -36,63 +47,90 @@ export function DiagnosticsModal({
         </div>
 
         <div className="inline-note">
-          <strong>NavIC Positioning Status:</strong>{' '}
-          {navicStatus.navicAvailable ? 'Connected' : 'Receiver Required (Not Connected)'}.{' '}
-          {navicStatus.message}
+          <strong>Current Mode: {location.automaticMode.replace(/_/g, ' ')}</strong>
+          <div style={{ marginTop: '4px' }}>{location.reason}</div>
         </div>
 
-        <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '5px' }}>
           <div>
-            <strong>Active Location Source:</strong> {location.label}
+            <strong>Location Source:</strong> {location.label}
           </div>
           <div>
-            <strong>GPS Silently Substituted:</strong>{' '}
-            {navicStatus.gpsSilentlySubstituted ? 'Yes' : 'No (Strict NavIC-first policy)'}
+            <strong>NavIC Verification:</strong>{' '}
+            {location.automaticMode === 'NAVIC_VERIFIED'
+              ? 'Verified via device constellation observations'
+              : 'Not verifiable from standard Web Browser Geolocation API'}
           </div>
           <div>
-            <strong>Browser Geolocation Labelled as NavIC:</strong> Never
-          </div>
-          <div>
-            <strong>Backend API:</strong> <code>{API_BASE_URL}</code>
+            <strong>GPS Silently Substituted in NavIC-Only Mode:</strong>{' '}
+            {navicStatus.gpsSilentlySubstituted ? 'Yes' : 'No (Never substituted)'}
           </div>
         </div>
 
-        <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '10px' }}>
-          <div style={{ fontWeight: 700, fontSize: '0.88rem', marginBottom: '6px' }}>
-            Development Positioning Simulator (Testing Only)
-          </div>
-          <p style={{ margin: '0 0 8px', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-            Simulates a reference coordinate inside India strictly for software testing—never
-            claims real NavIC satellite reception.
+        <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.86rem', fontWeight: 600, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={requireNavicOnly}
+              onChange={(e) => onToggleNavicOnly(e.target.checked)}
+            />
+            <span>Strict NavIC-Only Mode</span>
+          </label>
+          <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+            When enabled, JATAYU refuses ordinary device location unless NavIC constellation
+            participation is verified (on web browsers, this enters{' '}
+            <code>NAVIC_UNAVAILABLE</code> without falling back to GPS).
           </p>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {INDIA_SIMULATION_ANCHORS.slice(0, 3).map((anchor, idx) => (
-              <button
-                key={anchor.id}
-                type="button"
-                className="btn-solid btn-outline"
-                style={{ padding: '6px 10px', fontSize: '0.8rem' }}
-                onClick={() => onRunSimulator(idx)}
-              >
-                Simulate {anchor.state}
-              </button>
-            ))}
-            {location.mode === 'SIMULATOR' && (
-              <button
-                type="button"
-                className="btn-solid btn-outline"
-                style={{ padding: '6px 10px', fontSize: '0.8rem' }}
-                onClick={onClearLocation}
-              >
-                Clear Simulator
-              </button>
-            )}
-          </div>
+
+          {location.automaticMode === 'LOCATION_PERMISSION_REQUIRED' && (
+            <button
+              type="button"
+              className="btn-solid btn-saffron"
+              style={{ alignSelf: 'flex-start', padding: '7px 12px', fontSize: '0.82rem' }}
+              onClick={onRequestLocation}
+            >
+              Grant Location Permission
+            </button>
+          )}
         </div>
+
+        <details style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '10px' }}>
+          <summary style={{ fontWeight: 600, fontSize: '0.84rem', cursor: 'pointer', color: 'var(--text-secondary)' }}>
+            Developer Testing &amp; API Diagnostics
+          </summary>
+          <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+              Backend API: <code>{API_BASE_URL}</code>
+            </div>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {INDIA_SIMULATION_ANCHORS.slice(0, 3).map((anchor, idx) => (
+                <button
+                  key={anchor.id}
+                  type="button"
+                  className="btn-solid btn-outline"
+                  style={{ padding: '6px 10px', fontSize: '0.78rem' }}
+                  onClick={() => onRunSimulator(idx)}
+                >
+                  Simulate {anchor.state}
+                </button>
+              ))}
+              {location.mode === 'SIMULATOR' && (
+                <button
+                  type="button"
+                  className="btn-solid btn-outline"
+                  style={{ padding: '6px 10px', fontSize: '0.78rem' }}
+                  onClick={onClearLocation}
+                >
+                  Clear Simulator
+                </button>
+              )}
+            </div>
+          </div>
+        </details>
 
         <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '10px', fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <div>
-            <strong>Official ISRO References:</strong>{' '}
+            <strong>ISRO NavIC Reference:</strong>{' '}
             <a
               href="https://www.isro.gov.in/SatelliteNavigationServices.html"
               target="_blank"
@@ -110,9 +148,8 @@ export function DiagnosticsModal({
             </a>
           </div>
           <div>
-            <strong>Attribution &amp; Source:</strong> Map data © OpenStreetMap contributors (ODbL
-            1.0). Official India composite boundary overlay derived from Survey of India-aligned
-            DataMeet dataset (CC-0). Software licensed under GNU GPL-3.0 on{' '}
+            <strong>Attribution &amp; License:</strong> © OpenStreetMap contributors (ODbL 1.0),
+            Survey-of-India-aligned boundary overlay (CC-0), GNU GPL-3.0 on{' '}
             <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">
               GitHub
             </a>

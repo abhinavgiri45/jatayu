@@ -179,10 +179,12 @@ export function createApp(deps?: AppDependencies) {
     const status = navicProvider.getStatus();
     const payload: PositionStatusResponse = {
       endpoint: '/api/v1/position/status',
+      automaticMode: 'NAVIC_UNAVAILABLE',
       navicFirstPolicy: true,
       navicAvailable: status.navicAvailable,
       receiverConnected: status.receiverConnected,
       requiresCompatibleReceiver: status.requiresCompatibleReceiver,
+      requiresExternalReceiverSetupForUsers: false,
       gpsSilentlySubstituted: status.gpsSilentlySubstituted,
       browserGeolocationIsNavic: false,
       sourceState: 'NAVIC_UNAVAILABLE',
@@ -192,7 +194,8 @@ export function createApp(deps?: AppDependencies) {
         'https://www.isro.gov.in/SatelliteNavigationServices.html',
         'https://www.isro.gov.in/FAQ_Applications.html'
       ],
-      message: status.message
+      message:
+        'Built-in device location runs automatically on client devices without external receiver setup. Backend edge API does not receive satellite radio signals.'
     };
     return c.json(payload, 200);
   });

@@ -103,6 +103,12 @@ export interface RouteResponse {
   notice?: string;
 }
 
+export type AutomaticPositioningMode =
+  | 'NAVIC_VERIFIED'
+  | 'DEVICE_LOCATION'
+  | 'NAVIC_UNAVAILABLE'
+  | 'LOCATION_PERMISSION_REQUIRED';
+
 export type PositionSourceState =
   | 'NAVIC_UNAVAILABLE'
   | 'DEVICE_GEOLOCATION_OPTIONAL'
@@ -110,10 +116,12 @@ export type PositionSourceState =
 
 export interface PositionStatusResponse {
   endpoint: '/api/v1/position/status';
+  automaticMode: AutomaticPositioningMode;
   navicFirstPolicy: true;
   navicAvailable: boolean;
   receiverConnected: boolean;
-  requiresCompatibleReceiver: true;
+  requiresCompatibleReceiver: boolean;
+  requiresExternalReceiverSetupForUsers: false;
   gpsSilentlySubstituted: false;
   browserGeolocationIsNavic: false;
   sourceState: PositionSourceState;

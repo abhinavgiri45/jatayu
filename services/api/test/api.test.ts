@@ -124,6 +124,8 @@ describe('@jatayu/api routes', () => {
     const res = await app.request('http://localhost/api/v1/position/status');
     assert.equal(res.status, 200);
     const data = (await res.json()) as Record<string, any>;
+    assert.equal(data.automaticMode, 'NAVIC_UNAVAILABLE');
+    assert.equal(data.requiresExternalReceiverSetupForUsers, false);
     assert.equal(data.navicFirstPolicy, true);
     assert.equal(data.navicAvailable, false);
     assert.equal(data.receiverConnected, false);

@@ -17,5 +17,8 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --experimental-strip-types --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@jatayu/api-contracts": "0.1.0"
   }
 }
