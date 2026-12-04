@@ -351,3 +351,49 @@ export class UnconnectedNavicHardwareReceiver implements NavicReceiverAdapter {
     // No-op while hardware bridge is unattached.
   }
 }
+
+/**
+ * NavIC-first PositionProvider contract (Section 5).
+ * Explicitly surfaces receiver connection status, freshness, and never
+ * silently substitutes US GPS when NavIC is unavailable.
+ */
+export interface NavICPositionProvider {
+  readonly id: string;
+  readonly name: string;
+  readonly navicFirst: true;
+  readonly isSimulated: boolean;
+  getStatus(): {
+    navicAvailable: boolean;
+    receiverConnected: boolean;
+    requiresCompatibleReceiver: true;
+    gpsSilentlySubstituted: false;
+    freshnessSeconds: number | null;
+    message: string;
+  };
+  readLatest(): Promise<ReceiverReadResult>;
+}
+
+/** Default NavICPositionProvider when no compatible hardware receiver is attached. */
+export class UnconnectedNavICPositionProvider implements NavICPositionProvider {
+  public readonly id = 'navic-unconnected-provider';
+  public readonly name = 'NavIC Position Provider (Receiver Required)';
+  public readonly navicFirst = true as const;
+  public readonly isSimulated = false;
+  private readonly adapter = new UnconnectedNavicHardwareReceiver();
+
+  public getStatus() {
+    return {
+      navicAvailable: false,
+      receiverConnected: false,
+      requiresCompatibleReceiver: true as const,
+      gpsSilentlySubstituted: false as const,
+      freshnessSeconds: null,
+      message:
+        'NavIC positioning requires a compatible NavIC receiver or supported device integration. US GPS is not silently substituted.'
+    };
+  }
+
+  public async readLatest(): Promise<ReceiverReadResult> {
+    return this.adapter.readObservation();
+  }
+}

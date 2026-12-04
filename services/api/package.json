@@ -11,6 +11,7 @@
     "test": "node --experimental-strip-types --test test/*.test.ts"
   },
   "dependencies": {
+    "@jatayu/api-contracts": "0.1.0",
     "@jatayu/shared": "0.1.0",
     "hono": "^4.7.5"
   },

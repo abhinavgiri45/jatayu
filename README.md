@@ -2,96 +2,78 @@
 
 **One Nation. Independent Navigation.**
 
-JATAYU is an open-source Indian navigation technology initiative aiming to develop an independent navigation ecosystem using Indian satellite navigation infrastructure (NavIC / IRNSS, GAGAN), indigenous software, and open geographical data.
+JATAYU is an open-source, India-first multi-platform navigation ecosystem with a NavIC-first positioning architecture, built under the **GNU General Public License v3.0**.
 
-> **Important Technical Distinction (Milestone 1):**  
-> JATAYU does **not** own or operate NavIC satellites. In Milestone 1 (Foundation), JATAYU provides modular positioning interfaces, a clearly labelled software positioning simulator, an OpenStreetMap-backed Leaflet web interface, and a Cloudflare Workers + Hono API. Real NavIC receiver hardware integration is scheduled for Milestone 2 and is **not** yet implemented.
-
----
-
-## Mission & Long-Term Vision
-
-- **Mission:** Develop an Indian-owned, open-source navigation platform capable of providing positioning, maps, routing, and navigation without depending on US GPS for its intended positioning service.
-- **Long-Term Vision:** Research indigenous navigation receivers, positioning technology, and eventually independent satellite navigation infrastructure.
-- **Budget Target:** ₹0 — built strictly with free/open-source software and free-tier cloud infrastructure.
+> **Honest Capability Notice (Milestone 1):**  
+> JATAYU does **not** own or operate NavIC satellites. Live NavIC reception requires a compatible NavIC receiver or supported device integration and has **not** yet been hardware-verified. Browser geolocation is offered only as an optional convenience and is **never** labelled as NavIC, nor is US GPS silently substituted when NavIC is unavailable.
 
 ---
 
-## Architecture Overview
+## Ecosystem Editions
 
-```
-NavIC receiver (M2+) ──▶ Positioning software (@jatayu/shared) ──▶ JATAYU API (services/api) ──▶ Applications (apps/web)
-```
+1. **JATAYU Web (`apps/web`)** — Map-first TypeScript + React + Vite + Leaflet web application opening directly into the interactive map (search, directions, route display, navigation mode, configurable tile styles, and optional diagnostics).
+2. **JATAYU PC (`apps/pc`)** — Reserved for Milestone 3: native C++ / Qt 6 / CMake desktop application opening directly into a full-window map interface.
+3. **JATAYU Mobile (`apps/android`)** — Reserved for Milestone 4: native Java / Gradle / MapLibre Native Android application launching directly into the map screen.
 
-### Repository Structure
+---
 
-```
+## Monorepo Architecture
+
+```text
 JATAYU/
-├── apps/web/               # React + TypeScript + Vite + Leaflet web platform
-├── services/api/           # Cloudflare Workers + Hono TypeScript API
-├── packages/shared/        # Constellation-agnostic types, validation & simulator
-├── docs/                   # Architecture, Positioning, Roadmap, Security & M1 evidence
-├── .github/workflows/      # Automated CI verification workflow
-├── LICENSE                 # GNU General Public License v3.0
-├── NOTICE                  # Third-party software & OpenStreetMap ODbL attribution
-└── CONTRIBUTING.md         # Contribution guidelines
+├── apps/
+│   ├── web/                # Map-first React + Vite + Leaflet web app (M1/M2)
+│   ├── pc/                 # Reserved for Qt 6 + C++ + CMake desktop app (M3)
+│   └── android/            # Reserved for Java + MapLibre Android app (M4)
+├── services/
+│   └── api/                # Cloudflare Workers + Hono TypeScript API
+├── packages/
+│   ├── api-contracts/      # Shared v1 API contracts across Web, PC, Mobile & API
+│   └── shared/             # NavIC-first PositionProvider, NMEA/RINEX & simulator
+├── docs/
+│   ├── architecture/       # Ecosystem & MapLibre evaluation docs
+│   ├── navic/              # ISRO NavIC ICD policy & hardware spec index
+│   ├── licensing/          # GPL-3.0 & OpenStreetMap ODbL attribution summary
+│   └── evidence/M1/        # Genuine screenshots across web/backend/github/pc/android
+├── LICENSE                 # GNU GPL-3.0
+├── NOTICE                  # Third-party & ODbL 1.0 attribution
+├── CONTRIBUTING.md
+└── SECURITY.md
 ```
 
 ---
 
-## Implemented in Milestone 1 (v0.1.0)
+## Backend API Endpoints (`services/api`)
 
-- **Shared Positioning Core (`@jatayu/shared`):**
-  - Documented interfaces for `GnssReceiverInput`, `NavicReceiverInput`, `Coordinates`, `AccuracyEstimate`, `PositionObservation`, `PositioningEngineOutput`, and `LocationDataModel`.
-  - Modular `ModularPositioningEngine` supporting pluggable `PositioningProvider` instances.
-  - WGS-84 coordinate validator with NavIC primary coverage bounding check (`30°S–50°N, 30°E–130°E`).
-  - Explicitly labelled `SimulatedNavicProvider` (`isSimulated: true`, `provenance: 'SIMULATED_SYNTHETIC'`).
-- **Backend Edge API (`@jatayu/api`):**
-  - `GET /api/health` returning `{ "name": "JATAYU", "status": "operational", "version": "0.1.0" }`.
-  - `GET /api/v1/status`, `GET /api/v1/position`, and `GET /api/v1/satellites` placeholders reporting honestly that real receiver integration is not yet implemented.
-  - `POST /api/v1/validate-coordinates` with JSON schema validation.
-  - Strict origin-checked CORS and consistent JSON error handling.
-- **Web Application (`@jatayu/web`):**
-  - Nine navigable sections (Home, About JATAYU, Technology, NavIC, Maps, Developer Platform, Roadmap, Open Source, Documentation).
-  - Interactive Leaflet + OpenStreetMap viewer coupled to the M1 positioning simulator.
-  - Live API Inspector and interactive coordinate validator.
+- `GET /api/health`
+- `GET /api/v1/status`
+- `GET /api/v1/search` (Nominatim-compatible geocoding provider abstraction)
+- `GET /api/v1/reverse-geocode`
+- `POST /api/v1/routes` (OSRM-compatible driving & walking routing provider abstraction)
+- `GET /api/v1/position/status` (NavIC-first status without silent GPS substitution)
+- `GET /api/v1/receiver-policy` (ISRO SIS ICD metadata)
 
 ---
 
-## Live Deployments (Milestone 1)
-
-- **Website (Cloudflare Pages):** https://jatayu-5dm.pages.dev
-- **API (Cloudflare Workers):** https://jatayu-api.abhinavgiri370.workers.dev/api/health
-
----
-
-## Quick Start (Local Development)
-
-Prerequisites: Node.js LTS, npm, Git, and Wrangler CLI.
+## Local Development & Verification
 
 ```bash
-# Install workspace dependencies
 npm install
-
-# Build shared library & frontend
 npm run build
-
-# Run TypeScript checks across all packages
 npm run typecheck
-
-# Run unit tests
 npm test
 
-# Start frontend dev server (http://localhost:5173)
-npm run dev:web
-
-# Start Cloudflare Worker API locally
+# Run local Cloudflare Worker API (http://127.0.0.1:8787)
 npm run dev:api
+
+# Run map-first web app (http://localhost:5173)
+npm run dev:web
 ```
 
 ---
 
-## Licensing & Attribution
+## Licensing & Free-Tier Boundaries
 
-- **Source Code:** Licensed under the [GNU General Public License v3.0](LICENSE) (`GPL-3.0-or-later`).
-- **Map Data:** Map tiles and geographic datasets rendered via Leaflet are provided by OpenStreetMap contributors under the **Open Database License (ODbL 1.0)** and are **not** relicensed under GPL-3.0. See [NOTICE](NOTICE) for full details.
+- **Software License:** [GNU GPL-3.0](LICENSE)
+- **Map Data:** © OpenStreetMap contributors ([ODbL 1.0](NOTICE))
+- **Free-Tier Policy:** Target ₹0 expenditure using open-source tools and free tiers. Public OpenStreetMap tile, Nominatim, and OSRM servers have strict usage limits and are never assumed to provide unlimited free production traffic.

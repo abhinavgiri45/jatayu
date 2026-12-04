@@ -143,6 +143,9 @@ export interface PositioningProvider {
   computePosition(input?: GnssReceiverInput): PositioningEngineOutput;
 }
 
+/** Alias matching Section 5 architecture naming (`PositionProvider`). */
+export type PositionProvider = PositioningProvider;
+
 /** Standard health payload returned by GET /api/health. */
 export interface ApiHealthResponse {
   name: 'JATAYU';

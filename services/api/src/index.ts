@@ -1,15 +1,36 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import type {
+  ApiStatusResponse,
+  PositionStatusResponse,
+  RouteRequestBody,
+  RoutingProfile
+} from '@jatayu/api-contracts';
 import {
   OFFICIAL_NAVIC_CIVIL_SIGNALS,
+  UnconnectedNavICPositionProvider,
   validateCoordinates,
   type ApiHealthResponse,
   type SatelliteSystem
 } from '@jatayu/shared';
+import {
+  NominatimGeocodingProvider,
+  OsrmRoutingProvider,
+  UpstreamProviderError,
+  type GeocodingProvider,
+  type RoutingProvider
+} from './providers.ts';
 
 export interface Env {
   ENVIRONMENT?: string;
   ALLOWED_ORIGINS?: string;
+  GEOCODING_BASE_URL?: string;
+  ROUTING_BASE_URL?: string;
+}
+
+export interface AppDependencies {
+  geocodingProvider?: GeocodingProvider;
+  routingProvider?: RoutingProvider;
 }
 
 const VALID_SYSTEM_FILTERS: ReadonlySet<string> = new Set<SatelliteSystem>([
@@ -26,26 +47,42 @@ const VALID_SYSTEM_FILTERS: ReadonlySet<string> = new Set<SatelliteSystem>([
 const API_VERSION = '0.1.0';
 
 function parseAllowedOrigins(raw?: string): string[] {
-  if (!raw) return ['https://jatayu.pages.dev'];
+  if (!raw) return ['https://jatayu-5dm.pages.dev', 'https://jatayu.pages.dev'];
   return raw
     .split(',')
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0);
 }
 
-function isPagesPreviewOrigin(origin: string): boolean {
-  return /^https:\/\/[a-z0-9-]+\.(jatayu|jatayu-5dm)\.pages\.dev$/i.test(origin);
+function isAllowedDynamicOrigin(origin: string, env?: string): boolean {
+  if (/^https:\/\/[a-z0-9-]+\.(jatayu|jatayu-5dm)\.pages\.dev$/i.test(origin)) {
+    return true;
+  }
+  if (env !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+    return true;
+  }
+  return false;
 }
 
-export function createApp() {
+export function createApp(deps?: AppDependencies) {
   const app = new Hono<{ Bindings: Env }>();
+  const navicProvider = new UnconnectedNavICPositionProvider();
+
+  const getGeocoder = (env?: Env): GeocodingProvider =>
+    deps?.geocodingProvider ?? new NominatimGeocodingProvider(env?.GEOCODING_BASE_URL);
+
+  const getRouter = (env?: Env): RoutingProvider =>
+    deps?.routingProvider ?? new OsrmRoutingProvider(env?.ROUTING_BASE_URL);
 
   app.use('/api/*', async (c, next) => {
     const allowedOrigins = parseAllowedOrigins(c.env?.ALLOWED_ORIGINS);
     const corsMiddleware = cors({
       origin: (requestOrigin) => {
-        if (!requestOrigin) return allowedOrigins[0] ?? 'https://jatayu.pages.dev';
-        if (allowedOrigins.includes(requestOrigin) || isPagesPreviewOrigin(requestOrigin)) {
+        if (!requestOrigin) return allowedOrigins[0] ?? 'https://jatayu-5dm.pages.dev';
+        if (
+          allowedOrigins.includes(requestOrigin) ||
+          isAllowedDynamicOrigin(requestOrigin, c.env?.ENVIRONMENT)
+        ) {
           return requestOrigin;
         }
         return '';
@@ -67,31 +104,225 @@ export function createApp() {
   });
 
   app.get('/api/v1/status', (c) => {
-    return c.json(
-      {
-        service: 'jatayu-api',
-        version: API_VERSION,
-        milestone: 'M1-Foundation',
-        environment: c.env?.ENVIRONMENT ?? 'production',
-        timestampIso: new Date().toISOString(),
-        capabilities: {
-          healthEndpoint: true,
-          coordinateValidation: true,
-          navicReceiverHardwareIntegration: false,
-          livePositionStreaming: false,
-          satelliteConstellationTracking: false,
-          routingEngine: false
-        },
-        positioningModel: {
-          constellationAgnostic: true,
-          primaryTargetInfrastructure: ['NAVIC', 'GAGAN'],
-          realReceiverConnected: false
-        },
-        notice:
-          'JATAYU Milestone 1 Foundation API is active. Real NavIC/GNSS hardware integration is not yet implemented.'
+    const geocoder = getGeocoder(c.env);
+    const router = getRouter(c.env);
+    const payload: ApiStatusResponse = {
+      service: 'jatayu-api',
+      version: API_VERSION,
+      milestone: 'M1-Foundation',
+      environment: c.env?.ENVIRONMENT ?? 'production',
+      timestampIso: new Date().toISOString(),
+      capabilities: {
+        healthEndpoint: true,
+        coordinateValidation: true,
+        placeSearch: true,
+        reverseGeocode: true,
+        routing: true,
+        navicReceiverHardwareIntegration: false,
+        voiceGuidance: false
       },
-      200
+      providers: {
+        geocoding: geocoder.name,
+        routing: router.name,
+        mapDataAttribution: '© OpenStreetMap contributors (ODbL 1.0)'
+      },
+      notice:
+        'JATAYU Milestone 1 Foundation API is active. Real NavIC/GNSS hardware integration and voice TTS guidance are not yet implemented.'
+    };
+    return c.json(payload, 200);
+  });
+
+  app.get('/api/v1/position/status', (c) => {
+    const status = navicProvider.getStatus();
+    const payload: PositionStatusResponse = {
+      endpoint: '/api/v1/position/status',
+      navicFirstPolicy: true,
+      navicAvailable: status.navicAvailable,
+      receiverConnected: status.receiverConnected,
+      requiresCompatibleReceiver: status.requiresCompatibleReceiver,
+      gpsSilentlySubstituted: status.gpsSilentlySubstituted,
+      browserGeolocationIsNavic: false,
+      sourceState: 'NAVIC_UNAVAILABLE',
+      freshnessSeconds: status.freshnessSeconds,
+      accuracyMeters: null,
+      officialReferences: [
+        'https://www.isro.gov.in/SatelliteNavigationServices.html',
+        'https://www.isro.gov.in/FAQ_Applications.html'
+      ],
+      message: status.message
+    };
+    return c.json(payload, 200);
+  });
+
+  app.get('/api/v1/search', async (c) => {
+    const rawQuery = c.req.query('q')?.trim() ?? '';
+    if (rawQuery.length < 2 || rawQuery.length > 120) {
+      return c.json(
+        {
+          error: {
+            code: 'INVALID_SEARCH_QUERY',
+            message: 'Query parameter "q" must be between 2 and 120 characters.'
+          }
+        },
+        400
+      );
+    }
+
+    const limitRaw = c.req.query('limit');
+    const limit = limitRaw ? Number(limitRaw) : 6;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 15) {
+      return c.json(
+        {
+          error: {
+            code: 'INVALID_LIMIT',
+            message: 'Query parameter "limit" must be an integer between 1 and 15.'
+          }
+        },
+        400
+      );
+    }
+
+    const latRaw = c.req.query('lat');
+    const lonRaw = c.req.query('lon');
+    let bias: { latitude: number; longitude: number } | undefined;
+    if (latRaw !== undefined || lonRaw !== undefined) {
+      const check = validateCoordinates({
+        latitude: Number(latRaw),
+        longitude: Number(lonRaw),
+        datum: 'WGS-84'
+      });
+      if (!check.valid) {
+        return c.json(
+          {
+            error: {
+              code: 'INVALID_BIAS_COORDINATES',
+              message: check.errors.join(' ')
+            }
+          },
+          400
+        );
+      }
+      bias = { latitude: Number(latRaw), longitude: Number(lonRaw) };
+    }
+
+    try {
+      const result = await getGeocoder(c.env).search(rawQuery, limit, bias);
+      return c.json(result, 200);
+    } catch (err) {
+      if (err instanceof UpstreamProviderError) {
+        return c.json(
+          { error: { code: 'GEOCODING_UPSTREAM_ERROR', message: err.message } },
+          502
+        );
+      }
+      throw err;
+    }
+  });
+
+  app.get('/api/v1/reverse-geocode', async (c) => {
+    const lat = Number(c.req.query('lat'));
+    const lon = Number(c.req.query('lon'));
+    const check = validateCoordinates({ latitude: lat, longitude: lon, datum: 'WGS-84' });
+
+    if (!check.valid) {
+      return c.json(
+        {
+          error: {
+            code: 'INVALID_COORDINATES',
+            message: check.errors.join(' ')
+          }
+        },
+        400
+      );
+    }
+
+    try {
+      const result = await getGeocoder(c.env).reverse({ latitude: lat, longitude: lon });
+      return c.json(result, 200);
+    } catch (err) {
+      if (err instanceof UpstreamProviderError) {
+        return c.json(
+          { error: { code: 'REVERSE_GEOCODE_UPSTREAM_ERROR', message: err.message } },
+          502
+        );
+      }
+      throw err;
+    }
+  });
+
+  app.post('/api/v1/routes', async (c) => {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json(
+        { error: { code: 'INVALID_JSON', message: 'Request body must be valid JSON.' } },
+        400
+      );
+    }
+
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return c.json(
+        {
+          error: {
+            code: 'INVALID_PAYLOAD',
+            message: 'Request body must be a JSON object with origin, destination, and profile.'
+          }
+        },
+        400
+      );
+    }
+
+    const raw = body as Partial<RouteRequestBody>;
+    const originCheck = validateCoordinates(
+      raw.origin ? { ...raw.origin, datum: 'WGS-84' } : null
     );
+    const destCheck = validateCoordinates(
+      raw.destination ? { ...raw.destination, datum: 'WGS-84' } : null
+    );
+
+    if (!originCheck.valid || !destCheck.valid || !raw.origin || !raw.destination) {
+      return c.json(
+        {
+          error: {
+            code: 'INVALID_ROUTE_COORDINATES',
+            message: [...originCheck.errors, ...destCheck.errors].join(' ')
+          }
+        },
+        400
+      );
+    }
+
+    const profile: RoutingProfile = raw.profile === 'walking' ? 'walking' : 'driving';
+    if (raw.profile && raw.profile !== 'driving' && raw.profile !== 'walking') {
+      return c.json(
+        {
+          error: {
+            code: 'INVALID_PROFILE',
+            message: 'Routing profile must be either "driving" or "walking".'
+          }
+        },
+        400
+      );
+    }
+
+    try {
+      const result = await getRouter(c.env).calculateRoutes({
+        origin: raw.origin,
+        destination: raw.destination,
+        profile,
+        alternatives: raw.alternatives ?? true
+      });
+      return c.json(result, 200);
+    } catch (err) {
+      if (err instanceof UpstreamProviderError) {
+        return c.json(
+          { error: { code: 'ROUTING_UPSTREAM_ERROR', message: err.message } },
+          502
+        );
+      }
+      throw err;
+    }
   });
 
   app.get('/api/v1/position', (c) => {
@@ -165,7 +396,7 @@ export function createApp() {
     return c.json(
       {
         policy: 'JATAYU Official NavIC Integration Policy',
-        officialIsroReference: 'https://www.isro.gov.in/ISRO_EN/SatelliteNavigationServices.html',
+        officialIsroReference: 'https://www.isro.gov.in/SatelliteNavigationServices.html',
         navicProvidesHttpRestApi: false,
         realReceiverVerified: false,
         positioningDecoupledFromMapping: true,
@@ -232,6 +463,10 @@ export function createApp() {
           availableEndpoints: [
             'GET /api/health',
             'GET /api/v1/status',
+            'GET /api/v1/search',
+            'GET /api/v1/reverse-geocode',
+            'POST /api/v1/routes',
+            'GET /api/v1/position/status',
             'GET /api/v1/position',
             'GET /api/v1/satellites',
             'GET /api/v1/receiver-policy',

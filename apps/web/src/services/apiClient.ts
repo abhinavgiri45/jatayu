@@ -1,45 +1,83 @@
-export const DEFAULT_API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL?.trim() || 'https://jatayu-api.abhinavgiri370.workers.dev';
+import type {
+  ApiErrorEnvelope,
+  ApiStatusResponse,
+  GeoPoint,
+  PositionStatusResponse,
+  ReverseGeocodeResponse,
+  RouteRequestBody,
+  RouteResponse,
+  SearchResponse
+} from '@jatayu/api-contracts';
 
-export const GITHUB_REPO_URL = 'https://github.com/abhinavgiri45/jatayu';
+function resolveDefaultApiBaseUrl(): string {
+  const configured = import.meta.env.VITE_API_BASE_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, '');
 
-export interface ApiProbeResult {
-  endpoint: string;
-  ok: boolean;
-  statusCode: number | null;
-  latencyMs: number;
-  payload: unknown;
-  errorMessage?: string;
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') {
+      return 'http://127.0.0.1:8787';
+    }
+  }
+  return 'https://jatayu-api.abhinavgiri370.workers.dev';
 }
 
-export async function probeApiEndpoint(baseUrl: string, path: string): Promise<ApiProbeResult> {
-  const cleanBase = baseUrl.replace(/\/+$/, '');
-  const url = `${cleanBase}${path}`;
-  const started = performance.now();
+export const API_BASE_URL = resolveDefaultApiBaseUrl();
+export const GITHUB_REPO_URL = 'https://github.com/abhinavgiri45/jatayu';
 
-  try {
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: { Accept: 'application/json' }
-    });
-    const latencyMs = Math.round(performance.now() - started);
-    const payload = await response.json();
-    return {
-      endpoint: url,
-      ok: response.ok,
-      statusCode: response.status,
-      latencyMs,
-      payload
-    };
-  } catch (err) {
-    const latencyMs = Math.round(performance.now() - started);
-    return {
-      endpoint: url,
-      ok: false,
-      statusCode: null,
-      latencyMs,
-      payload: null,
-      errorMessage: err instanceof Error ? err.message : 'Network request failed'
-    };
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      ...(init?.headers ?? {})
+    }
+  });
+
+  const data = (await res.json()) as T | ApiErrorEnvelope;
+  if (!res.ok) {
+    const errMsg =
+      typeof data === 'object' && data !== null && 'error' in data
+        ? (data as ApiErrorEnvelope).error.message
+        : `Request failed with HTTP ${res.status}`;
+    throw new Error(errMsg);
   }
+  return data as T;
+}
+
+export async function searchPlaces(
+  query: string,
+  bias?: GeoPoint,
+  limit = 6
+): Promise<SearchResponse> {
+  const params = new URLSearchParams({ q: query, limit: String(limit) });
+  if (bias) {
+    params.set('lat', String(bias.latitude));
+    params.set('lon', String(bias.longitude));
+  }
+  return requestJson<SearchResponse>(`/api/v1/search?${params.toString()}`);
+}
+
+export async function reverseGeocode(point: GeoPoint): Promise<ReverseGeocodeResponse> {
+  const params = new URLSearchParams({
+    lat: String(point.latitude),
+    lon: String(point.longitude)
+  });
+  return requestJson<ReverseGeocodeResponse>(`/api/v1/reverse-geocode?${params.toString()}`);
+}
+
+export async function calculateRoutes(body: RouteRequestBody): Promise<RouteResponse> {
+  return requestJson<RouteResponse>('/api/v1/routes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+}
+
+export async function fetchPositionStatus(): Promise<PositionStatusResponse> {
+  return requestJson<PositionStatusResponse>('/api/v1/position/status');
+}
+
+export async function fetchApiStatus(): Promise<ApiStatusResponse> {
+  return requestJson<ApiStatusResponse>('/api/v1/status');
 }
