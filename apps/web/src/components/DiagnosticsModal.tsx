@@ -111,7 +111,8 @@ export function DiagnosticsModal({
           </div>
           <div>
             <strong>Attribution &amp; Source:</strong> Map data © OpenStreetMap contributors (ODbL
-            1.0). Software licensed under GNU GPL-3.0 on{' '}
+            1.0). Official India composite boundary overlay derived from Survey of India-aligned
+            DataMeet dataset (CC-0). Software licensed under GNU GPL-3.0 on{' '}
             <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">
               GitHub
             </a>

@@ -8,6 +8,7 @@ interface MapCanvasProps {
   center: [number, number];
   zoom: number;
   styleConfig: MapStyleConfig;
+  showIndiaBoundary: boolean;
   userPoint: GeoPoint | null;
   originPoint: GeoPoint | null;
   destinationPoint: GeoPoint | null;
@@ -23,6 +24,7 @@ export function MapCanvas({
   center,
   zoom,
   styleConfig,
+  showIndiaBoundary,
   userPoint,
   originPoint,
   destinationPoint,
@@ -36,6 +38,8 @@ export function MapCanvas({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const boundaryGroupRef = useRef<L.LayerGroup | null>(null);
+  const boundaryGeoJsonRef = useRef<GeoJSON.FeatureCollection | null>(null);
   const userMarkerRef = useRef<L.CircleMarker | null>(null);
   const originMarkerRef = useRef<L.CircleMarker | null>(null);
   const destMarkerRef = useRef<L.CircleMarker | null>(null);
@@ -52,12 +56,18 @@ export function MapCanvas({
       zoomControl: false
     });
 
+    const boundaryPane = map.createPane('indiaBoundaryPane');
+    boundaryPane.style.zIndex = '360';
+    boundaryPane.style.pointerEvents = 'none';
+
     const tiles = L.tileLayer(styleConfig.urlTemplate, {
       attribution: styleConfig.attribution,
       maxZoom: styleConfig.maxZoom,
-      subdomains: styleConfig.subdomains ?? 'abc'
+      subdomains: styleConfig.subdomains ?? 'abc',
+      className: styleConfig.tileFilterClass ?? ''
     }).addTo(map);
 
+    const boundaryGroup = L.layerGroup().addTo(map);
     const routeGroup = L.layerGroup().addTo(map);
 
     map.on('click', (e: L.LeafletMouseEvent) => {
@@ -69,6 +79,7 @@ export function MapCanvas({
 
     mapRef.current = map;
     tileLayerRef.current = tiles;
+    boundaryGroupRef.current = boundaryGroup;
     routeLayersRef.current = routeGroup;
     onMapReady(map);
 
@@ -76,12 +87,75 @@ export function MapCanvas({
       map.remove();
       mapRef.current = null;
       tileLayerRef.current = null;
+      boundaryGroupRef.current = null;
       routeLayersRef.current = null;
       userMarkerRef.current = null;
       originMarkerRef.current = null;
       destMarkerRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = boundaryGroupRef.current;
+    if (!map || !group) return;
+
+    let cancelled = false;
+
+    const renderBoundary = (geojson: GeoJSON.FeatureCollection) => {
+      if (cancelled || !boundaryGroupRef.current) return;
+      boundaryGroupRef.current.clearLayers();
+      if (!showIndiaBoundary) return;
+
+      L.geoJSON(geojson, {
+        pane: 'indiaBoundaryPane',
+        interactive: false,
+        style: {
+          color: '#ffffff',
+          weight: 4.5,
+          opacity: 0.78,
+          fillOpacity: 0
+        }
+      }).addTo(boundaryGroupRef.current);
+
+      L.geoJSON(geojson, {
+        pane: 'indiaBoundaryPane',
+        interactive: false,
+        style: {
+          color: '#1e3a8a',
+          weight: 2.2,
+          opacity: 0.92,
+          fillColor: '#ffedd5',
+          fillOpacity: 0.04
+        }
+      }).addTo(boundaryGroupRef.current);
+    };
+
+    if (!showIndiaBoundary) {
+      group.clearLayers();
+      return;
+    }
+
+    if (boundaryGeoJsonRef.current) {
+      renderBoundary(boundaryGeoJsonRef.current);
+    } else {
+      fetch('/data/india-boundary.geojson')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: GeoJSON.FeatureCollection | null) => {
+          if (data) {
+            boundaryGeoJsonRef.current = data;
+            renderBoundary(data);
+          }
+        })
+        .catch(() => {
+          // Boundary overlay fails silently if static asset is unavailable.
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showIndiaBoundary]);
 
   useEffect(() => {
     const map = mapRef.current;

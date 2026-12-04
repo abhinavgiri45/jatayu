@@ -4,6 +4,8 @@ import { MAP_STYLE_LAYERS, type MapStyleConfig } from '../config/mapStyles';
 interface MapControlsProps {
   activeStyle: MapStyleConfig;
   onSelectStyle: (style: MapStyleConfig) => void;
+  showIndiaBoundary: boolean;
+  onToggleIndiaBoundary: (visible: boolean) => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetOrientation: () => void;
@@ -14,6 +16,8 @@ interface MapControlsProps {
 export function MapControls({
   activeStyle,
   onSelectStyle,
+  showIndiaBoundary,
+  onToggleIndiaBoundary,
   onZoomIn,
   onZoomOut,
   onResetOrientation,
@@ -44,6 +48,26 @@ export function MapControls({
               </div>
             </button>
           ))}
+          <div style={{ borderTop: '1px solid var(--border-subtle)', margin: '4px 0', paddingTop: '6px' }}>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                fontSize: '0.8rem',
+                padding: '4px 6px',
+                cursor: 'pointer',
+                color: 'var(--text-primary)'
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={showIndiaBoundary}
+                onChange={(e) => onToggleIndiaBoundary(e.target.checked)}
+              />
+              <span>Official India Border</span>
+            </label>
+          </div>
         </div>
       )}
 

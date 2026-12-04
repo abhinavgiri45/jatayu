@@ -9,6 +9,9 @@ JATAYU's original source code is licensed under the GNU General Public License v
   OpenStreetMap data is licensed under the **Open Database License (ODbL 1.0)** (https://opendatacommons.org/licenses/odbl/1-0/).  
   Cartography / map tiles displayed via Leaflet are © OpenStreetMap contributors. OpenStreetMap datasets are **not** relicensed under GNU GPL-3.0. Any deployment or derivative work must preserve visible OpenStreetMap attribution (`© OpenStreetMap contributors`).
 
+- **Official India Composite Boundary Overlay (`apps/web/public/data/india-boundary.geojson`)**  
+  Derived from `india-composite.geojson` in the DataMeet India Maps community repository (`github.com/datameet/maps`, Country/README.md), aligned with the official Survey of India external boundary of India and released under **CC-0** (Public Domain). JATAYU overlays this boundary on top of public OpenStreetMap raster tiles because global OSM tile servers depict de-facto lines in northern India.
+
 ## Key Open-Source Dependencies
 
 | Package | Purpose | License |

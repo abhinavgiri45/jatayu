@@ -14,6 +14,12 @@
 - **`packages/shared` (`@jatayu/shared`):** Houses the NavIC-first positioning abstraction (`PositionProvider`, `NavICPositionProvider`, `NavicReceiverAdapter`, NMEA 0183 parser, RINEX helpers, coordinate validation, and testing simulator), strictly isolated from UI/mapping layers.
 - **`services/api` (`@jatayu/api`):** Cloudflare Workers + Hono backend wrapping swappable `GeocodingProvider` (Nominatim-compatible) and `RoutingProvider` (OSRM-compatible) interfaces.
 
+## India Boundary & Map Rendering Policy
+
+- Public global OpenStreetMap raster tiles (`tile.openstreetmap.org`) render de-facto lines in Jammu & Kashmir and Ladakh rather than official Survey of India external boundaries.
+- To address this cleanly at ₹0 cost in Milestone 1, `JATAYU Web` overlays an official Survey-of-India-aligned India composite boundary (`apps/web/public/data/india-boundary.geojson`, simplified from DataMeet `india-composite.geojson`, CC-0) directly above the base tiles by default.
+- In Milestone 2/3, migrating to self-hosted **MapLibre GL JS / Protomaps** vector tiles with Survey-of-India boundary relations allows the underlying basemap itself to depict India's official borders natively without de-facto tile lines underneath.
+
 ## Zero-Cost Free-Tier & Usage Limitations
 
 - Public OpenStreetMap tile servers (`tile.openstreetmap.org`), public Nominatim (`nominatim.openstreetmap.org`), and public OSRM demo servers (`router.project-osrm.org`) enforce strict fair-use rate limits and **must not** be assumed to provide unlimited free production traffic.

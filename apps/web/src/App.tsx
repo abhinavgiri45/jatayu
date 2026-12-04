@@ -38,6 +38,7 @@ export function App() {
   } = usePositioning();
 
   const [activeStyle, setActiveStyle] = useState<MapStyleConfig>(MAP_STYLE_LAYERS[0]);
+  const [showIndiaBoundary, setShowIndiaBoundary] = useState(true);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
 
   // Search state
@@ -290,6 +291,7 @@ export function App() {
         center={DEFAULT_INDIA_CENTER}
         zoom={DEFAULT_INDIA_ZOOM}
         styleConfig={activeStyle}
+        showIndiaBoundary={showIndiaBoundary}
         userPoint={location.point}
         originPoint={panelMode === 'directions' || navigating ? originPoint : null}
         destinationPoint={selectedPlace?.coordinates ?? null}
@@ -386,6 +388,8 @@ export function App() {
       <MapControls
         activeStyle={activeStyle}
         onSelectStyle={setActiveStyle}
+        showIndiaBoundary={showIndiaBoundary}
+        onToggleIndiaBoundary={setShowIndiaBoundary}
         onZoomIn={() => mapInstanceRef.current?.zoomIn()}
         onZoomOut={() => mapInstanceRef.current?.zoomOut()}
         onResetOrientation={handleResetOrientation}
