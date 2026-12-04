@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+apps/web/dist/
+packages/shared/dist/
+services/api/.wrangler/
+.wrangler/
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor & test artifacts
+.vscode/*
+!.vscode/extensions.json
+coverage/
+*.tsbuildinfo

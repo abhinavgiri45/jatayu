@@ -1,0 +1,22 @@
+# Positioning & NavIC Integration Specification
+
+## 1. Technical Distinction
+
+JATAYU distinguishes three independent engineering domains:
+1. **Satellite Positioning:** Computing receiver position, velocity, and time (PVT) from radio-frequency signals broadcast by satellites (such as India's NavIC / IRNSS constellation). JATAYU does **not** own or operate satellites.
+2. **Map Hosting:** Rendering base geographical tiles (via Leaflet and OpenStreetMap ODbL data).
+3. **Geocoding & Routing:** Resolving place names and computing travel paths over road-network graphs.
+
+## 2. Core Data Interfaces (`@jatayu/shared`)
+
+- `SatelliteSystem`: `'NAVIC' | 'GAGAN' | 'GLONASS' | 'GALILEO' | 'QZSS' | 'BDS' | 'GPS' | 'MULTI_GNSS' | 'SIMULATED'`
+- `GnssReceiverInput`: Transport, protocol (`NMEA-0183`, `RTCM-3`, `RAW_JSON`, `SIMULATED`), talker ID, detected constellations, coordinates, accuracy, and satellites in view.
+- `NavicReceiverInput`: Extends `GnssReceiverInput` with `preferredSystem: 'NAVIC'`, talker IDs (`GI` / `GN` / `SIM`), civil bands (`NAVIC_L5`, `NAVIC_S`, `NAVIC_L1`), and `hardwareConnected`.
+- `PositionObservation`: Normalized observation carrying `provenance`, `isSimulated`, `disclaimer`, `coordinates` (WGS-84), `accuracy`, and `withinNavicPrimaryCoverage`.
+
+## 3. Milestone 2 Receiver Integration Requirements
+
+To transition from the M1 `SimulatedNavicProvider` to a real `NmeaNavicProvider`:
+1. Compatible civilian NavIC receiver hardware (supporting L5 1176.45 MHz, S-band 2492.028 MHz, or L1 1575.42 MHz SPS).
+2. Standard NMEA-0183 parser handling Indian talker IDs (`$GIGGA`, `$GIRMC`, `$GIGSA`, `$GIGSV`, `$GNGGA`) with strict checksum verification.
+3. No restricted/encrypted signal handling. Only publicly documented civilian SPS interfaces are permitted.

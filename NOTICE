@@ -1,0 +1,21 @@
+# JATAYU Third-Party & Data Attribution Notice
+
+JATAYU's original source code is licensed under the GNU General Public License v3.0 (GPL-3.0-or-later). See `LICENSE` for the full license text.
+
+## Geographical Data (Separate License)
+
+- **OpenStreetMap Data & Tiles**  
+  Copyright © OpenStreetMap contributors.  
+  OpenStreetMap data is licensed under the **Open Database License (ODbL 1.0)** (https://opendatacommons.org/licenses/odbl/1-0/).  
+  Cartography / map tiles displayed via Leaflet are © OpenStreetMap contributors. OpenStreetMap datasets are **not** relicensed under GNU GPL-3.0. Any deployment or derivative work must preserve visible OpenStreetMap attribution (`© OpenStreetMap contributors`).
+
+## Key Open-Source Dependencies
+
+| Package | Purpose | License |
+| --- | --- | --- |
+| React & React DOM | Frontend UI library | MIT |
+| Vite | Frontend build & dev bundler | MIT |
+| Leaflet | Interactive map viewport | BSD-2-Clause |
+| Hono | Edge HTTP framework for Cloudflare Workers | MIT |
+| TypeScript | Static type system & compiler | Apache-2.0 |
+| Wrangler | Cloudflare Workers CLI & local runtime | MIT / Apache-2.0 |
